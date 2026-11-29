@@ -66,6 +66,7 @@ final class WalkStore {
     var feedbackLoaded: Bool { feedbackStatus == .loaded }
     private(set) var feedbackMutationEpoch = 0
     @ObservationIgnored private var sessionEpoch = 0
+    @ObservationIgnored private var feedbackReadEpoch = 0
     @ObservationIgnored private var feedbackClient: ObjectIdentifier?
     private var pendingNoteId: String?
 
@@ -215,17 +216,22 @@ final class WalkStore {
 
     func loadFeedback(api: WeijiAPIClient) async {
         let epoch = sessionEpoch, mutation = feedbackMutationEpoch
-        guard isCurrent(api, epoch) else { return }
+        guard isCurrent(api, epoch), !Task.isCancelled else { return }
+        feedbackReadEpoch += 1
+        let read = feedbackReadEpoch
+        func isLatestRead() -> Bool {
+            isCurrent(api, epoch) && read == feedbackReadEpoch && mutation == feedbackMutationEpoch && !Task.isCancelled
+        }
         feedbackError = nil
         do {
             let response: FeedbackList = try await api.get(Self.feedbackPath)
-            guard isCurrent(api, epoch), mutation == feedbackMutationEpoch, !Task.isCancelled else { return }
+            guard isLatestRead() else { return }
             let changed = Set(response.items.map(\.id)) != Set(feedback.map(\.id))
             feedback = response.items
             feedbackStatus = .loaded
             if changed { refreshRelated(api: api) }
         } catch {
-            guard isCurrent(api, epoch), mutation == feedbackMutationEpoch, !Task.isCancelled else { return }
+            guard isLatestRead() else { return }
             if (error as? WeijiAPIError)?.status == 404 { feedbackStatus = .unavailable }
             else if !(error is CancellationError) { feedbackError = error.localizedDescription }
         }

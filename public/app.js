@@ -245,7 +245,7 @@ function updateProfile() {
 }
 
 let accountLifecycle = new AbortController();
-const walkFeedback = { status: 'unloaded', items: [], mutationEpoch: 0, writing: false, notice: null, pendingNote: null };
+const walkFeedback = { status: 'unloaded', items: [], readEpoch: 0, mutationEpoch: 0, writing: false, notice: null, pendingNote: null };
 let pendingProfileSave = null;
 let failedProfileSave = null;
 let pendingStyleSave = null;
@@ -1071,15 +1071,16 @@ function finishCompose(note) {
   notify('笔记已保存');
 }
 
-const reader = { stack: [], random: false, controller: null, related: [], relatedEpoch: 0, cache: new Map(), opener: null, scroll: 0, aiScroll: null };
+const reader = { stack: [], random: false, controller: null, related: [], relatedEpoch: 0, visit: 0, cache: new Map(), opener: null, scroll: 0, aiScroll: null };
 
 function openNote(id, { random = false, push = true } = {}) {
   if (!state.notes.has(id)) return false;
   const dialog = $('note-dialog');
   if (dialog.open && state.noteID === id) return true;
   if (dialog.open && (state.detailWorking || !mayCloseNote())) return false;
+  reader.visit++;
+  walkFeedback.notice = null;
   if (!dialog.open) {
-    walkFeedback.notice = null;
     reader.opener = document.activeElement;
     reader.scroll = window.scrollY;
     reader.aiScroll = ai.visible ? $('ai-chat-thread').scrollTop : null;
@@ -1118,6 +1119,7 @@ function closeNote(force = false) {
   reader.related = [];
   reader.stack = [];
   reader.random = false;
+  reader.visit++;
   walkFeedback.notice = null;
   renderWalkNotice();
   state.noteID = null;
@@ -2359,8 +2361,10 @@ async function loadWalkFeedback() {
   if (!state.user || !navigator.onLine) return;
   const signal = accountLifecycle.signal;
   const epoch = state.syncEpoch;
+  const readEpoch = ++walkFeedback.readEpoch;
   const startMutationEpoch = walkFeedback.mutationEpoch;
-  const current = () => !signal.aborted && epoch === state.syncEpoch && startMutationEpoch === walkFeedback.mutationEpoch;
+  const current = () => !signal.aborted && epoch === state.syncEpoch
+    && readEpoch === walkFeedback.readEpoch && startMutationEpoch === walkFeedback.mutationEpoch;
   try {
     const { items } = await request(walkFeedbackPath, undefined, signal);
     if (current() && Array.isArray(items)) installWalkFeedback(items);
@@ -2374,7 +2378,7 @@ async function loadWalkFeedback() {
   }
 }
 
-async function mutateWalkFeedback({ body, removeId, clear = false, upgrade = null, suggestion = null }) {
+async function mutateWalkFeedback({ body, removeId, clear = false, upgrade = null, suggestion = null, fromReader = false }) {
   if (!canWriteWalkFeedback() || walkFeedback.writing) return;
   const epoch = state.syncEpoch;
   const signal = accountLifecycle.signal;
@@ -2382,7 +2386,8 @@ async function mutateWalkFeedback({ body, removeId, clear = false, upgrade = nul
   walkFeedback.writing = true;
   const optimistic = body?.kind === 'note';
   const previousNotice = walkFeedback.notice;
-  const inReader = $('note-dialog').open;
+  const visit = reader.visit;
+  const sameReader = () => fromReader && visit === reader.visit && $('note-dialog').open;
   if (optimistic) {
     walkFeedback.pendingNote = body.target;
     renderReaderRelated();
@@ -2396,7 +2401,8 @@ async function mutateWalkFeedback({ body, removeId, clear = false, upgrade = nul
     walkFeedback.pendingNote = null;
     walkFeedback.items = clear ? [] : walkFeedback.items.filter(item => ![removeId, result.replacedId, result.item?.id].includes(item.id));
     if (result.item) walkFeedback.items.unshift(result.item);
-    if (inReader && $('note-dialog').open) {
+    walkFeedback.status = 'loaded';
+    if (sameReader()) {
       walkFeedback.notice = !body ? null : upgrade
         ? { text: result.created ? `已屏蔽 ${upgrade.display}` : `已合并至既有 ${upgrade.display}`, id: result.created ? result.item.id : null }
         : { text: result.created ? '已减少此类联想' : '已在漫步偏好中', id: result.created ? result.item.id : null,
@@ -2407,13 +2413,13 @@ async function mutateWalkFeedback({ body, removeId, clear = false, upgrade = nul
     if (!current() || error.name === 'AbortError') return;
     walkFeedback.pendingNote = null;
     if (optimistic && $('note-dialog').open) renderReaderRelated();
-    if (inReader && $('note-dialog').open) walkFeedback.notice = { ...previousNotice, text: error.message };
-    else notify(error.message);
+    if (sameReader()) walkFeedback.notice = { ...previousNotice, text: error.message };
+    else if (!fromReader) notify(error.message);
   } finally {
     if (current()) {
       walkFeedback.writing = false;
       renderWalkFeedback();
-      if (inReader && $('note-dialog').open && (document.activeElement === document.body || document.activeElement.closest('#walk-feedback-undo[hidden], #walk-feedback-undo button[hidden]'))) focusRelated();
+      if (sameReader() && (document.activeElement === document.body || document.activeElement.closest('#walk-feedback-undo[hidden], #walk-feedback-undo button[hidden]'))) focusRelated();
     }
   }
 }
@@ -4554,14 +4560,14 @@ const actions = {
     const target = button.dataset.noteId;
     const item = reader.related.find(item => item.id === target);
     const note = state.notes.get(target);
-    if (item && note) void mutateWalkFeedback({ body: { kind: 'note', target, focusNoteId: state.noteID }, suggestion: walkUpgrade(item, note) });
+    if (item && note) void mutateWalkFeedback({ body: { kind: 'note', target, focusNoteId: state.noteID }, suggestion: walkUpgrade(item, note), fromReader: true });
   },
   'upgrade-walk-feedback': () => {
     const { upgrade, id, focusNoteId } = walkFeedback.notice ?? {};
-    if (upgrade && id) void mutateWalkFeedback({ body: { kind: upgrade.kind, target: upgrade.target, replaceId: id, focusNoteId }, upgrade });
+    if (upgrade && id) void mutateWalkFeedback({ body: { kind: upgrade.kind, target: upgrade.target, replaceId: id, focusNoteId }, upgrade, fromReader: true });
   },
   'undo-walk-feedback': () => {
-    if (walkFeedback.notice?.id) void mutateWalkFeedback({ removeId: walkFeedback.notice.id });
+    if (walkFeedback.notice?.id) void mutateWalkFeedback({ removeId: walkFeedback.notice.id, fromReader: true });
   },
   'remove-walk-feedback': button => void mutateWalkFeedback({ removeId: button.dataset.feedbackId }),
   'clear-walk-feedback': () => {

@@ -45,6 +45,59 @@ final class WalkFeedbackTests: XCTestCase {
         XCTAssertEqual(app.walk.result?.related.map(\.id), [])
     }
 
+    func testConfirmedAccountWarmsPreferencesAfterDiscardingOtherAccountsOfflineSnapshot() async throws {
+        let releaseSession = DispatchSemaphore(value: 0)
+        let sessionStarted = OSAllocatedUnfairLock(initialState: false)
+        let (config, transport) = try StubProtocol.make { request in
+            switch request.url?.path {
+            case "/api/session":
+                sessionStarted.withLock { $0 = true }
+                XCTAssertEqual(releaseSession.wait(timeout: .now() + 8), .success)
+                return .init(status: 200, body: #"{"user":{"id":"B","name":"B"},"codexAvailable":false,"walkFeedback":[\#(ruleJSON("b-rule", "note", "blocked"))]}"#)
+            case "/api/notes":
+                XCTAssertEqual(request.value(forHTTPHeaderField: "X-Journal-Account"), "B")
+                XCTAssertNil(request.value(forHTTPHeaderField: "If-None-Match"))
+                return .init(status: 200, body: #"{"notes":[{"id":"blocked","body":"屏蔽","createdAt":"2026-11-29","revision":1,"turns":[]},{"id":"allowed","body":"保留","createdAt":"2026-11-29","revision":1,"turns":[]}],"deleted":[]}"#)
+            case "/api/notes/allowed/related":
+                XCTAssertEqual(request.value(forHTTPHeaderField: "X-Journal-Account"), "B")
+                return .init(status: 200, body: ranking("allowed", ["blocked"]))
+            default:
+                XCTFail("Unexpected endpoint: \(String(describing: request.url))")
+                return .init(status: 404, body: "{}")
+            }
+        }
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            releaseSession.signal()
+            transport.invalidateAndCancel()
+            StubProtocol.remove(config)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let cache = NoteCacheStore(directory: dir)
+        let cached = Note(id: "offline-a", body: "A 的离线笔记", createdAt: "2026-11-29", revision: 1)
+        try await cache.save([cached], etag: "a-etag", for: .init(origin: config.origin, userId: "A"))
+        try await cache.bind(config, userId: "A")
+        let app = AppStore(initial: config, temporary: true, cache: cache, makeTransport: StubProtocol.transport)
+        app.start()
+        try await wait { sessionStarted.withLock { $0 } && app.notesById[cached.id] != nil }
+        XCTAssertTrue(app.isOffline)
+        XCTAssertNil(app.api)
+        releaseSession.signal()
+
+        try await wait { !app.syncing && app.notesById.count == 2 }
+        XCTAssertEqual(app.identity?.user.id, "B")
+        XCTAssertFalse(app.isOffline)
+        XCTAssertNil(app.notesById[cached.id])
+        XCTAssertTrue(app.walk.feedbackLoaded)
+        XCTAssertEqual(app.walk.feedback.map(\.id), ["b-rule"])
+        XCTAssertNil(app.walk.randomNote(in: app.index, excluding: "allowed"))
+        app.openRandomRead()
+        XCTAssertEqual(app.detail?.id, "allowed")
+        try await wait { !app.walk.loading }
+        XCTAssertEqual(app.walk.result?.focus.id, "allowed")
+        XCTAssertEqual(app.walk.result?.related.map(\.id), [])
+    }
+
     func testColdAndOldServerNeverWrite() async throws {
         let session = try decode(SessionInfo.self, #"{"user":{"id":"A","name":"A"},"codexAvailable":false}"#)
         XCTAssertNil(session.walkFeedback)
@@ -104,6 +157,30 @@ final class WalkFeedbackTests: XCTestCase {
         XCTAssertEqual(walk.result?.related.map(\.id), ["b", "c"])
         XCTAssertEqual(walk.feedback.map(\.id), ["r1"])
         XCTAssertNil(walk.randomNote(in: NoteIndex([Note(id: "a", body: "a", createdAt: "2026-11-29", revision: 1)])))
+    }
+
+    func testLatestFeedbackReadWinsAgainstOlderSuccessAndFailure() async throws {
+        let wire = try FeedbackWire()
+        defer { wire.close() }
+        let note = Note(id: "a", body: "a", createdAt: "2026-11-29", revision: 1)
+        let index = NoteIndex([note])
+        let path = "GET \(self.path)"
+        for status in [200, 404, 500] {
+            let walk = WalkStore()
+            walk.bindFeedback(api: wire.api, sessionItems: [], startMutationEpoch: 0)
+            let old = Task { await walk.loadFeedback(api: wire.api) }
+            try await wait { wire.count(path) == 1 }
+            let latest = Task { await walk.loadFeedback(api: wire.api) }
+            try await wait { wire.count(path) == 2 }
+            wire.reply(path, #"{"items":[\#(ruleJSON("r1", "note", "a"))]}"#, index: 1)
+            await latest.value
+            wire.reply(path, status == 200 ? #"{"items":[]}"# : #"{"error":"old request failed"}"#, status: status)
+            await old.value
+            XCTAssertEqual(walk.feedback.map(\.id), ["r1"], "Older HTTP \(status)")
+            XCTAssertTrue(walk.feedbackLoaded)
+            XCTAssertNil(walk.feedbackError)
+            XCTAssertNil(walk.randomNote(in: index))
+        }
     }
 
     func testUpgradeUndoAndExistingOwnership() async throws {
@@ -234,9 +311,9 @@ private final class FeedbackWireProtocol: URLProtocol, @unchecked Sendable {
     }
     override func stopLoading() { stopped.withLock { $0 = true } }
 
-    func reply(_ body: String) {
+    func reply(_ body: String, status: Int) {
         guard !stopped.withLock({ $0 }), let url = request.url,
-              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else { return }
+              let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)
@@ -263,10 +340,9 @@ private struct FeedbackWire {
         FeedbackWireProtocol.requests.withLock { $0[host]?[path]?.last }.flatMap { jsonBody($0.request) }
     }
 
-    func reply(_ path: String, _ body: String, index: Int = 0) {
-        // Remove completed requests from the front, but keep superseded requests available for explicit late delivery.
+    func reply(_ path: String, _ body: String, index: Int = 0, status: Int = 200) {
         let request = FeedbackWireProtocol.requests.withLock { $0[host]?[path]?.remove(at: index) }
-        request?.reply(body)
+        request?.reply(body, status: status)
     }
 
     func close() {

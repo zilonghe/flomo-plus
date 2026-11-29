@@ -81,6 +81,46 @@ test('walk_feedback_hybrid_repulsion', async t => {
   assert.equal(rankNoteIds(meta, opts)[0].id, b.id);
   assert.equal(rankNoteIds(meta, { ...opts, walkFeedback: { negativeNotes: [{ id: a.id, tokens: ['unmatched', 'lexical'], tags: ['x'] }] } })[0].id, c.id);
 
+  const pool = Array.from({ length: 101 }, (_, i) => uuid(100 + i));
+  const poolMeta = new Map(pool.map(id => [id, { tags: [], createdAt: time }]));
+  const poolOptions = { focusId: focus.id, queryTokens: [], matches: new Map(), vector: [1, 0],
+    vectors: new Map(pool.map((id, i) => [id, { vector: i < 99 ? [1, 0] : [0.8, 0.6] }])) };
+  const basePool = rankNoteIds(poolMeta, { ...poolOptions, limit: 101 });
+  assert.deepEqual(basePool.slice(99).map(x => x.id), pool.slice(99));
+  const reRanked = rankNoteIds(poolMeta, { ...poolOptions, limit: 3, walkFeedback: { negativeNotes: [{ vector: [1, 0] }] } });
+  assert.deepEqual(reRanked.map(x => x.id), [pool[99], pool[0], pool[1]], 'rank 101 must not bypass repulsion');
+  assert.ok(reRanked[0].score < basePool[99].score, 'rank 100 still gets penalized');
+
+  const mixed = 'mixed';
+  const [query, near, healthy, negative] = [note(20, 'querytoken'), note(21, 'sharedtoken shadowtoken'),
+    note(22, 'neighbortoken'), note(23, 'sharedtoken shadowtoken pendingtoken')];
+  const pendingEmbedding = Promise.withResolvers();
+  const mixedEngine = env.SEMANTIC = createSemanticEngine({ database: db, embedder: {
+    provider: 'test', model: 'mixed-fixture', dims: 2,
+    async embed(texts) {
+      if (texts.includes(negative.body)) await pendingEmbedding.promise;
+      return texts.map(text => text === healthy.body ? [0.98, 0.2] : [1, 0]);
+    },
+  } });
+  try {
+    for (const row of [query, near, healthy]) put(row, mixed);
+    await mixedEngine.syncAccount(mixed, { waitForEmbeddings: true });
+    put(negative, mixed);
+    await mixedEngine.onNotesChanged(mixed, { upserts: [negative] });
+    const mixedApi = (path, body) => json(api(path, body, { account: mixed }));
+    const mixedBefore = await mixedApi(related(query.id));
+    assert.equal(mixedBefore.mode, 'hybrid');
+    assert.equal(mixedBefore.indexed, 3);
+    assert.deepEqual(ids(mixedBefore), [near.id, healthy.id]);
+    await mixedApi(feedback, { kind: 'note', target: negative.id });
+    const mixedAfter = await mixedApi(related(query.id));
+    assert.deepEqual(ids(mixedAfter), [healthy.id, near.id], 'hot FTS must score against tokens outside the focus query');
+    assert.ok(mixedAfter.related[1].score < mixedBefore.related[0].score);
+  } finally {
+    pendingEmbedding.resolve();
+    await mixedEngine.syncAccount(mixed, { waitForEmbeddings: true });
+  }
+
   const bench = 'performance';
   for (let i = 10; i < 1010; i++) put(note(i, `harbor benchmark token${i}`), bench);
   const engine = createSemanticEngine({ database: db, embedder: {
@@ -223,6 +263,7 @@ async function webFixture(t, options = {}) {
       if (req.url.match(/\/related\?/)) fixtureState.relatedGets++;
       if (req.url.startsWith(feedback) && req.method !== 'GET') fixtureState.writes.push({ method: req.method, url: req.url, body, account });
       let response = fixtureState.old && req.url === feedback ? Response.json({ error: '此操作不可用' }, { status: 404 })
+        : fixtureState.writeError && key === 'POST ' + feedback ? Response.json({ error: fixtureState.writeError }, { status: 400 })
         : await api(req.url, body, { account, method: req.method, headers });
       if (req.url === '/api/session' && !fixtureState.sessionField) {
         const { walkFeedback, ...rest } = await response.json();
@@ -300,14 +341,22 @@ async function chromium(t, url, { width = 1280, height = 800, touch = false, ign
     const fetchRequest = window.fetch.bind(window);
     window.lateRelated = 0;
     window.feedbackReads = 0;
+    window.feedbackResponses = 0;
+    window.feedbackBodies = 0;
     window.fetch = async (path, opts) => {
       if (typeof path !== 'string') return fetchRequest(path, opts);
-      const related = path.includes('/related?');
-      const response = await fetchRequest(path, related ? { ...opts, signal: undefined } : opts);
+      const related = path.includes('/related?'), feedback = path === '/api/walk/feedback';
+      const response = await fetchRequest(path, related || feedback ? { ...opts, signal: undefined } : opts);
       if (related && opts.signal.aborted) window.lateRelated++;
-      if (path === '/api/walk/feedback' && opts.method === 'GET') {
+      if (feedback) window.feedbackResponses++;
+      if (feedback) {
         const read = response.json.bind(response);
-        response.json = async () => { const data = await read(); window.feedbackReads++; return data; };
+        response.json = async () => {
+          const data = await read();
+          window.feedbackBodies++;
+          if (opts.method === 'GET') window.feedbackReads++;
+          return data;
+        };
       }
       return response;
     };
@@ -355,6 +404,7 @@ async function settings(page) {
   await page.xclick('[data-pane="data"]');
 }
 const closeSettings = page => page.xclick('[data-close="settings-dialog"]');
+const ruleCount = "document.querySelectorAll('#walk-feedback-list li').length";
 
 test('walk_feedback_web_e2e_and_race', { timeout: 45_000 }, async t => {
   const web = await webFixture(t);
@@ -419,19 +469,29 @@ test('walk_feedback_web_e2e_and_race', { timeout: 45_000 }, async t => {
   assert.equal(await page.has(undo), false);
   assert.ok((await json(web.api(feedback))).items.some(rule => rule.id === existing.id));
 
-  // Session changes while A's response is held; the new page can neither show nor undo A's result.
+  // Release both responses into the original document after account invalidation, not after navigation.
+  await back(page);
+  const oldRead = web.hold('GET', feedback);
+  await settings(page);
+  await oldRead.started;
+  await closeSettings(page);
+  await openNote(page, focus.id);
   const oldWrite = web.hold('POST', feedback);
   await page.xclick(dismiss(d.id), true);
   await oldWrite.started;
+  const responses = await page.evaluate('window.feedbackResponses');
   web.state.account = 'B';
   await page.evaluate(`import('/ux-helpers.js').then(m => { const event = JSON.stringify({type:'session',userId:'B'}); localStorage.setItem(m.weijiAuthEvent,event); window.dispatchEvent(new StorageEvent('storage',{key:m.weijiAuthEvent,newValue:event})); })`);
   await until(async () => !await page.has('#note-dialog[open]'), 'A reader reset');
+  oldRead.release();
+  oldWrite.release();
+  await until(() => page.evaluate(`window.feedbackResponses === ${responses + 2}`), 'A read and write reach the original document');
+  assert.equal(await page.evaluate(ruleCount), 0);
+  assert.equal(await page.has(bar), false);
   await page.navigate();
   await until(() => page.evaluate(`document.querySelector('meta[name="weiji-user-id"]')?.content === 'B'`), 'account B');
   await page.ready();
-  oldWrite.release();
-  await oldWrite.sent;
-  assert.equal(await page.has(bar), false);
+  assert.equal(await page.evaluate(ruleCount), 0);
   assert.deepEqual((await json(web.api(feedback, undefined, { account: 'B' }))).items, []);
 
   web.state.sessionField = false;
@@ -482,6 +542,75 @@ test('walk_feedback_web_shuffle', { timeout: 25_000 }, async t => {
   await page.go('open-random-walk');
   assert.equal(await page.has('#note-dialog[open]'), false);
   assert.match(await page.evaluate(`document.querySelector('#toast').textContent`), /没有可随机阅读/);
+});
+
+test('walk_feedback_web_shuffle_ignores_superseded_reads', { timeout: 30_000 }, async t => {
+  const web = await webFixture(t, { notes: [a] });
+  const page = await chromium(t, web.url, { ignoreAbort: true });
+  for (const status of [200, 404, 500]) {
+    await json(web.api(feedback, undefined, { method: 'DELETE' }));
+    await page.navigate();
+    await page.ready();
+    const old = web.hold('GET', feedback, response => status === 200 ? response : Response.json({ error: `old ${status}` }, { status }));
+    await settings(page);
+    await old.started;
+    await closeSettings(page);
+    await json(web.api(feedback, { kind: 'note', target: a.id }));
+    await settings(page);
+    await until(() => page.evaluate(`${ruleCount} === 1`), 'latest GET installs the other device’s rule');
+    old.release();
+    await until(() => page.evaluate('window.feedbackReads === 2'), `older ${status} body arrived`);
+    assert.equal(await page.evaluate(ruleCount), 1);
+    assert.equal(await page.has('#walk-feedback-status'), false);
+    assert.equal(await page.has('[data-action="clear-walk-feedback"]'), true);
+    await closeSettings(page);
+    await page.go('open-random-walk');
+    assert.equal(await page.has('#note-dialog[open]'), false);
+    assert.match(await page.evaluate("document.querySelector('#toast').textContent"), /没有可随机阅读/);
+  }
+});
+
+test('walk_feedback_web_receipts_keep_their_reader_visit', { timeout: 30_000 }, async t => {
+  const web = await webFixture(t);
+  const page = await chromium(t, web.url, { ignoreAbort: true });
+  for (const transition of ['pivot', 'reopen', 'failure-after-reopen', 'failure-after-close']) {
+    await json(web.api(feedback, undefined, { method: 'DELETE' }));
+    await page.navigate();
+    await page.ready();
+    await openNote(page, focus.id);
+    const failed = transition.startsWith('failure');
+    web.state.writeError = failed ? '反馈写入失败' : '';
+    const held = web.hold('POST', feedback);
+    await page.xclick(dismiss(a.id), true);
+    await held.started;
+    assert.equal(await page.has(dismiss(a.id)), false, 'pending dismissal is optimistic');
+    if (transition === 'pivot') {
+      await page.xclick(`#reader-related-list [data-open-note="${c.id}"]`);
+      assert.equal(await current(page), c.id);
+    } else {
+      await back(page);
+      assert.equal(await page.has('#note-dialog[open]'), false);
+      if (transition !== 'failure-after-close') {
+        await openNote(page, focus.id);
+        assert.equal(await current(page), focus.id);
+      }
+    }
+    held.release();
+    await until(() => page.evaluate('window.feedbackBodies === 1'), 'write response reached the browser');
+    if (!failed) await until(() => page.evaluate(`${ruleCount} === 1`), 'account preferences accepted a successful receipt');
+    if (transition === 'failure-after-close') await openNote(page, focus.id);
+    if (failed) await page.show(dismiss(a.id));
+    assert.equal(await page.has(bar), false, `${transition}: no old error, undo, or upgrade`);
+    assert.equal(await page.has('#toast'), false, `${transition}: no old reader error on home`);
+    assert.equal(await page.evaluate(ruleCount), failed ? 0 : 1);
+    assert.deepEqual((await json(web.api(feedback))).items.map(rule => rule.target), failed ? [] : [a.id]);
+  }
+
+  web.state.writeError = '';
+  await page.xclick(dismiss(a.id), true);
+  await showNotice(page, '已减少此类联想');
+  await page.xclick(`#reader-related-list [data-open-note="${c.id}"]`);
+  assert.equal(await page.has(bar), false, 'even a displayed undo no longer belongs to the next focus');
 });
 
 test('walk_feedback_web_settings_and_a11y', { timeout: 30_000 }, async t => {

@@ -186,14 +186,17 @@ final class AppStore {
                     await replace(with: entry.snapshot.notes, etag: entry.snapshot.etag, persist: false)
                 }
                 guard stamp == connectionGeneration, !Task.isCancelled else { return }
-                let feedbackEpoch = walk.feedbackMutationEpoch
+                var feedbackEpoch = walk.feedbackMutationEpoch
                 let session: SessionInfo = try await probe.get("/api/session")
                 try Task.checkCancellation()
                 guard stamp == connectionGeneration else { return }
                 let key = NoteCacheStore.Key(origin: config.origin, userId: session.user.id)
                 if let previousKey, previousKey != key { try? await cache.invalidate(previousKey) }
                 if let preloadedKey, preloadedKey != key {
+                    guard stamp == connectionGeneration, !Task.isCancelled else { return }
                     clearLoadedState()
+                    // The confirmed session belongs to the new account, not the discarded offline snapshot.
+                    feedbackEpoch = walk.feedbackMutationEpoch
                     try? await cache.invalidate(preloadedKey)
                 }
                 try Task.checkCancellation()

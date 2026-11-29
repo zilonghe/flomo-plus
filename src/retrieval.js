@@ -154,8 +154,9 @@ export function rankNoteIds(metadata, { focusId, queryTokens, limit = 10, exclud
   const compare = (a, b) => b.score - a.score || String(metadata.get(b.id).createdAt).localeCompare(String(metadata.get(a.id).createdAt)) || a.id.localeCompare(b.id);
   ranked.sort(compare);
   if (walkFeedback?.negativeNotes?.length) {
+    ranked.length = Math.min(ranked.length, Math.max(limit * 10, 100));
     const negatives = walkFeedback.negativeNotes.map(n => ({ ...n, tokens: new Set(n.tokens), tags: n.tags ?? [] }));
-    for (const candidate of ranked.slice(0, Math.max(limit * 10, 100))) {
+    for (const candidate of ranked) {
       const cVector = vectors?.get(candidate.id)?.vector;
       const cTokens = allTokens?.get(candidate.id) ?? matches.get(candidate.id) ?? [];
       const note = metadata.get(candidate.id);
