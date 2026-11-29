@@ -212,6 +212,8 @@ input[type=checkbox] { accent-color: var(--inverse-bg); }
 #walk-feedback-undo button { min-width: 48px; min-height: 48px; max-width: 100%; }
 #walk-feedback-undo button:focus-visible { outline-color: var(--inverse-text); }
 #walk-feedback-undo button:disabled { opacity: 1; }
+#walk-feedback-section > [role="status"] { position: sticky; top: 0; z-index: 1; background: var(--bg); }
+#walk-feedback-status { margin-block: 0; padding-block: 6px; }
 #walk-feedback-section button { min-width: 48px; min-height: 48px; }
 #walk-feedback-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 .settings-rows, .import-sources { display: grid; }

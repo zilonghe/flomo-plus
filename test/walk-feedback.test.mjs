@@ -679,6 +679,62 @@ test('walk_feedback_web_settings_restore_when_another_device_already_deleted', {
   await until(() => page.evaluate('window.feedbackReads === 3'), 'reconciled settings reached the browser');
 });
 
+test('walk_feedback_web_settings_errors_stay_visible_at_bottom', { timeout: 30_000 }, async t => {
+  const web = await webFixture(t);
+  for (let i = 0; i < 30; i++) await json(web.api(feedback, { kind: 'tag', target: `rule_${i}` }));
+  const { items } = await json(web.api(feedback));
+  assert.equal(items.length, 30);
+  const restore = `[data-feedback-id="${items.at(-1).id}"]`;
+  const clear = '[data-action="clear-walk-feedback"]';
+  const status = '#walk-feedback-status';
+  const pane = "document.querySelector('#settings-data-pane')";
+
+  for (const [action, control, path] of [['恢复', restore, `${feedback}/${items.at(-1).id}`], ['清空全部', clear, feedback]]) {
+    for (const failure of ['HTTP 500', 'network blocked']) await t.test(`${action}: ${failure}`, async t => {
+      const page = await chromium(t, web.url, { width: 375, height: 812, touch: true });
+      const network = failure === 'network blocked';
+      const message = network ? '网络连接失败，请检查连接后重试。' : `${action}失败，请稍后重试。`;
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: network ? 'dark' : 'light' }] });
+      await settings(page);
+      await until(() => page.evaluate(`${ruleCount} === 30`), '30 rules loaded');
+      assert.equal(await page.evaluate(`document.querySelector('${status}').parentElement.offsetHeight`), 0, 'no space for a hidden status');
+      assert.equal(await page.evaluate(`${pane}.scrollTop`), 0);
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 187, y: 410, deltaX: 0, deltaY: 3000 });
+      await until(() => page.evaluate(`${pane}.scrollTop >= ${pane}.scrollHeight - ${pane}.clientHeight - 1`), 'settings scrolled to the bottom');
+
+      const writes = web.state.writes.length;
+      if (network) {
+        await page.send('Network.enable');
+        await page.send('Network.setBlockedURLs', { urls: [new URL(path, web.url).href] });
+      } else {
+        web.state.deleteError = message;
+        t.after(() => { web.state.deleteError = ''; });
+      }
+      await page.xclick(control);
+      await until(() => page.evaluate(`document.querySelector('${status}').textContent === ${JSON.stringify(message)}`), message);
+      assert.deepEqual(web.state.writes.slice(writes).map(write => [write.method, write.url]), network ? [] : [['DELETE', path]]);
+      assert.deepEqual((await json(web.api(feedback))).items, items, 'all 30 rules remain unchanged');
+      assert.equal(await page.evaluate(ruleCount), 30);
+
+      const visual = await page.evaluate(`(() => {
+        const n = document.querySelector('${status}'), r = n.getBoundingClientRect();
+        const dialog = document.querySelector('#settings-dialog'), pane = ${pane};
+        const hit = el => {
+          const box = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        };
+        const header = dialog.querySelector('.dialog-header');
+        return { modal: dialog.matches(':modal'), top: r.top, bottom: r.bottom, hit: hit(n),
+          headerBottom: header.getBoundingClientRect().bottom, headerHit: hit(header.querySelector('h2')),
+          noOverflow: document.documentElement.scrollWidth === 375 && pane.scrollWidth === pane.clientWidth,
+          controlsHit: ['${restore}', '${clear}'].every(sel => hit(pane.querySelector(sel))) };
+      })()`);
+      assert.ok(visual.modal && visual.top >= 0 && visual.bottom <= 812 && visual.hit, `error is visible in the modal: ${JSON.stringify(visual)}`);
+      assert.ok(visual.top >= visual.headerBottom && visual.headerHit && visual.noOverflow && visual.controlsHit, JSON.stringify(visual));
+    });
+  }
+});
+
 test('walk_feedback_web_undo_when_another_device_already_deleted', { timeout: 30_000 }, async t => {
   const web = await webFixture(t, { notes: [focus, a] });
   const page = await chromium(t, web.url, { width: 375, height: 812, touch: true });
