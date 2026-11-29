@@ -686,11 +686,78 @@ async function activeNotes(db, account) {
   return results.map(row => noteResult(row).note);
 }
 
-async function relatedNotes(env, account, id, limit, readOnly = false) {
-  if (env.SEMANTIC) return env.SEMANTIC.getRelatedNotes(account, id, limit, { readOnly });
+function walkFeedbackItem(row) {
+  const { id, kind, target, label, focus_note_id: focusNoteId, created_at: createdAt } = row;
+  return { id, kind, target, label, focusNoteId, createdAt };
+}
+
+async function listWalkFeedback(db, account) {
+  const { results } = await db.prepare("SELECT * FROM walk_feedback WHERE account = ? ORDER BY created_at DESC, id DESC").bind(account).all();
+  return results.map(walkFeedbackItem);
+}
+
+async function saveWalkFeedback(db, account, input) {
+  const { kind, focusNoteId, replaceId } = input;
+  let target = typeof input.target === "string" ? input.target.trim() : "";
+  let label = target;
+  if (kind === "note") {
+    if (Object.hasOwn(input, "replaceId")) throw new ApiError(400, "只能升级为标签或书名。");
+    target = checkedId(input.target);
+  } else if (kind === "tag") {
+    target = target.replace(/^#/, "").trim().toLowerCase();
+    if (target.length > 120 || !/^[\p{L}\p{N}_]+(?:\/[\p{L}\p{N}_]+)*$/u.test(target) || !/[^\p{N}]/u.test(target)) {
+      throw new ApiError(400, "标签格式有误。");
+    }
+    label = "#" + target;
+  } else if (kind === "book") {
+    if (!target || target.length > 200) throw new ApiError(400, "书名需为 1–200 字。");
+    target = target.toLowerCase();
+  } else {
+    throw new ApiError(400, "未知的漫步偏好类型。");
+  }
+  const optionalId = value => value == null || value === "" ? null : checkedId(value);
+  const focus = optionalId(focusNoteId), replace = optionalId(replaceId);
+  const [before, saved, removed] = await db.batch([
+    db.prepare("SELECT id FROM walk_feedback WHERE account = ? AND kind = ? AND target = ?").bind(account, kind, target),
+    db.prepare(`WITH active AS (
+        SELECT payload FROM journal_notes WHERE account = ? AND id = ? AND payload IS NOT NULL
+      )
+      INSERT INTO walk_feedback (account, id, kind, target, label, focus_note_id, created_at)
+      SELECT ?, ?, ?, ?, CASE WHEN ? = 'note' THEN (
+        SELECT substr(trim(replace(replace(replace(json_extract(payload, '$.body'), char(13), ' '), char(10), ' '), char(9), ' ')), 1, 80) FROM active
+      ) ELSE ? END, ?, ?
+      WHERE (EXISTS (SELECT 1 FROM walk_feedback WHERE account = ? AND kind = ? AND target = ?)
+        OR (SELECT COUNT(*) FROM walk_feedback WHERE account = ?) - CASE WHEN ? IN ('tag', 'book') AND EXISTS (
+          SELECT 1 FROM walk_feedback WHERE account = ? AND id = ? AND kind = 'note'
+        ) THEN 1 ELSE 0 END < 200)
+        AND (? != 'note' OR EXISTS (SELECT 1 FROM active))
+      ON CONFLICT(account, kind, target) DO UPDATE SET
+        label = excluded.label, focus_note_id = COALESCE(excluded.focus_note_id, walk_feedback.focus_note_id), created_at = excluded.created_at
+      RETURNING *`).bind(account, target, account, crypto.randomUUID(), kind, target, kind, label, focus, new Date().toISOString(),
+        account, kind, target, account, kind, account, replace, kind),
+    db.prepare(`DELETE FROM walk_feedback WHERE account = ? AND id = ? AND kind = 'note'
+      AND ? IN ('tag', 'book') AND changes() = 1 RETURNING id`).bind(account, replace, kind),
+  ]);
+  if (!saved.results.length) {
+    if (kind === "note" && !await activeNote(db, account, target)) throw new ApiError(404, "找不到这条笔记。");
+    throw new ApiError(400, "漫步偏好已达上限（200 条），请先在设置中清理部分规则。");
+  }
+  return { item: walkFeedbackItem(saved.results[0]), created: before.results.length === 0, replacedId: removed.results[0]?.id ?? null };
+}
+
+async function relatedNotes(env, account, id, limit, { readOnly = false, applyWalkFeedback = false } = {}) {
+  let walkFeedback = null;
+  if (applyWalkFeedback) {
+    const items = await listWalkFeedback(env.DB, account);
+    if (items.length) {
+      const targets = kind => items.filter(item => item.kind === kind).map(item => item.target);
+      walkFeedback = { excludedNoteIds: targets("note"), excludedTags: targets("tag"), excludedBooks: targets("book") };
+    }
+  }
+  if (env.SEMANTIC) return env.SEMANTIC.getRelatedNotes(account, id, limit, { readOnly, walkFeedback });
   const notes = await activeNotes(env.DB, account);
   const focus = notes.find(note => note.id === id);
-  return focus ? { focus, mode: "lexical", indexed: 0, total: notes.length, related: lexicalFallbackRelated(focus, notes, limit) } : null;
+  return focus ? { focus, mode: "lexical", indexed: 0, total: notes.length, related: lexicalFallbackRelated(focus, notes, limit, { walkFeedback }) } : null;
 }
 
 async function semanticStatus(env, account, reindex = false) {
@@ -1182,7 +1249,7 @@ async function noteChat(env, account, input, signal) {
   const id = input.noteId === undefined ? null : checkedId(input.noteId);
   const [profile, related] = await Promise.all([
     profileRow(env.DB, account),
-    id ? relatedNotes(env, account, id, 10, true) : null,
+    id ? relatedNotes(env, account, id, 10, { readOnly: true }) : null,
   ]);
   const context = packNoteContext({
     currentNote: input.note, profileText: profile?.enabled ? profile.content : "",
@@ -1471,8 +1538,10 @@ async function api(request, url, env) {
   if (request.method === "GET") {
     if (path === "/api/session") {
       const codexMode = serverAI(env) ? "gateway" : codexRelay(env) ? "relay" : null;
-      return json({ user, authMode: request.headers.get("oai-authenticated-auth-mode") || "legacy", codexAvailable: codexMode !== null, codexMode });
+      return json({ user, authMode: request.headers.get("oai-authenticated-auth-mode") || "legacy", codexAvailable: codexMode !== null, codexMode,
+        ...(env.DB && { walkFeedback: await listWalkFeedback(env.DB, account) }) });
     }
+    if (path === "/api/walk/feedback") return json({ items: await listWalkFeedback(env.DB, account) });
     if (path === "/api/ai/models") return json(await listGatewayModels(env));
     if (path === "/api/notes") return listNotes(env.DB, account, request);
     if (path === "/api/semantic/status") return json(await semanticStatus(env, account));
@@ -1486,13 +1555,26 @@ async function api(request, url, env) {
     }
     if (relatedId) {
       const limit = Math.min(20, Math.max(1, Number.parseInt(url.searchParams.get("limit"), 10) || 10));
-      const result = await relatedNotes(env, account, checkedId(relatedId), limit);
+      const result = await relatedNotes(env, account, checkedId(relatedId), limit, { applyWalkFeedback: true });
       if (!result) throw new ApiError(404, "找不到这条笔记。");
       return json(result);
     }
   }
   if (request.method === "POST" || request.method === "DELETE") validateOrigin(request, url.origin);
   if (path.startsWith("/api/insights/")) return insightsApi(request, path, env, account);
+  if (request.method === "DELETE") {
+    if (path === "/api/walk/feedback") {
+      const result = await env.DB.prepare("DELETE FROM walk_feedback WHERE account = ?").bind(account).run();
+      return json({ cleared: result.meta.changes });
+    }
+    const feedbackId = path.match(/^\/api\/walk\/feedback\/([^/]+)$/)?.[1];
+    if (feedbackId) {
+      const id = checkedId(feedbackId);
+      const deleted = await env.DB.prepare("DELETE FROM walk_feedback WHERE account = ? AND id = ? RETURNING id").bind(account, id).first();
+      if (!deleted) throw new ApiError(404, "找不到这条漫步偏好。");
+      return json({ deleted: id });
+    }
+  }
   if (request.method === "DELETE" && sessionId) {
     const id = checkedId(sessionId);
     const deleted = await env.DB.prepare("DELETE FROM ai_sessions WHERE account = ? AND id = ? RETURNING id").bind(account, id).first();
@@ -1500,6 +1582,7 @@ async function api(request, url, env) {
     return json({ deleted: id });
   }
   if (request.method === "POST") {
+    if (path === "/api/walk/feedback") return json(await saveWalkFeedback(env.DB, account, await readJSON(request)));
     if (path === "/api/notes") return mutateNote(env.DB, account, await readJSON(request), env.SEMANTIC);
     if (path === "/api/import/flomo" || path === "/api/import/weread" || path === "/api/import/joplin") {
       return importNotes(env.DB, account, await readJSON(request), env.SEMANTIC);

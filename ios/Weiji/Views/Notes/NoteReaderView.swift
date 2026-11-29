@@ -32,6 +32,8 @@ struct NoteReaderView: View {
     private var isRandomMode: Bool { source == .walk }
     @ScaledMetric(relativeTo: .body) private var readerFontSize: CGFloat = 20
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var shuffleMessage: String?
 
     init(store: AppStore, note: Note, source: DetailSource) {
         self.store = store
@@ -104,6 +106,8 @@ struct NoteReaderView: View {
                 NoteTagAccessoryBar(store: store, draft: draftBodyBinding, selection: $selection,
                                     refocus: { editing = true })
                     .disabled(saving)
+            } else {
+                walkUndoBar
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -151,24 +155,69 @@ struct NoteReaderView: View {
                 Text("相关笔记").font(.footnote).tracking(0.5).foregroundStyle(Theme.ink2)
                     .accessibilityAddTraits(.isHeader)
                 ForEach(result.related.prefix(3)) { item in
-                    Button {
-                        if let note = store.notesById[item.id] { navigate(to: note) }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.note.body).font(.callout).foregroundStyle(Theme.ink).lineLimit(2)
-                            Text(item.note.reading?.bookTitle.map { "《\($0)》" } ?? String(item.note.createdAt.prefix(10)))
-                                .font(.footnote).foregroundStyle(Theme.ink2)
+                    HStack(alignment: .center, spacing: 8) {
+                        Button {
+                            if let note = store.notesById[item.id] { navigate(to: note) }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.note.body).font(.callout).foregroundStyle(Theme.ink).lineLimit(2)
+                                Text(item.note.reading?.bookTitle.map { "《\($0)》" } ?? String(item.note.createdAt.prefix(10)))
+                                    .font(.footnote).foregroundStyle(Theme.ink2)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading).minTapHeight()
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading).minTapHeight()
+                        .buttonStyle(.plain)
+                        if store.walk.feedbackLoaded, !store.isOffline, let api = store.api {
+                            Button {
+                                shuffleMessage = nil
+                                let focus = displayedNote.id
+                                Task { await store.walk.dismissRelated(item, focusNoteId: focus, api: api) }
+                            } label: {
+                                Image(systemName: "xmark").font(.footnote).foregroundStyle(Theme.ink2).minTouchTarget()
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!store.walk.canWriteFeedback(api: api))
+                            .accessibilityLabel("减少此类相关笔记")
+                        }
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .padding(.top, 20)
         }
     }
 
+    @ViewBuilder
+    private var walkUndoBar: some View {
+        let notice = store.walk.feedbackNotice
+        let here = notice?.focusNoteId == displayedNote.id
+        if let text = shuffleMessage ?? (here ? (store.walk.feedbackError ?? notice?.text) : store.walk.feedbackError) {
+            let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                Text(text).font(.footnote).fixedSize(horizontal: false, vertical: true)
+                if shuffleMessage == nil, here, notice?.undoId != nil, let api = store.api, store.walk.feedbackLoaded, !store.isOffline {
+                    if let upgrade = notice?.upgrade {
+                        Button { Task { await store.walk.upgradeFeedback(api: api) } } label: {
+                            Text("屏蔽 \(upgrade.display)").underline().minTouchTarget()
+                        }
+                    }
+                    Button { Task { await store.walk.undoFeedback(api: api) } } label: {
+                        Text("撤销").underline().minTouchTarget()
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(store.walk.feedbackWriting)
+            .font(.footnote)
+            .foregroundStyle(Theme.inverseText)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .background(Theme.inverseBg, in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 16)
+        }
+    }
+
     private func navigate(to note: Note, push: Bool = true) {
+        shuffleMessage = nil;
         if push { backStack.push(displayedNote.id) }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
             displayedNote = note
@@ -254,9 +303,11 @@ struct NoteReaderView: View {
                     toolbarText("换一条") {
                         if let note = store.walk.randomNote(in: store.index, excluding: displayedNote.id) {
                             navigate(to: note)
+                        } else {
+                            shuffleMessage = "没有可随机阅读的笔记。"
                         }
                     }
-                    .disabled(saving || store.api == nil || store.index.entries.count < 2)
+                    .disabled(saving || store.api == nil)
                 }
                 toolbarText("编辑") {
                     draft = NoteDraft(note: current)

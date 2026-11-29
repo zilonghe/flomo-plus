@@ -79,7 +79,7 @@ struct ConnectionSettingsView: View {
                     Rectangle().fill(Theme.hairline).frame(height: 1)
                     settingLink("AI", summary: "\(modelTitle) · \(store.insights.profile?.enabled == true ? "画像已开启" : "画像未开启")", destination: .ai)
                     Rectangle().fill(Theme.hairline).frame(height: 1)
-                    settingLink("数据", summary: "Obsidian 同步 · 语义索引", destination: .data)
+                    settingLink("数据", summary: "同步 · 语义索引 · 漫步偏好", destination: .data)
                 }
                 .padding(.horizontal, 24)
             }
@@ -205,6 +205,30 @@ struct ConnectionSettingsView: View {
 
     private var data: some View {
         List {
+            Section(store.walk.feedbackLoaded ? "漫步偏好 · \(store.walk.feedback.count)" : "漫步偏好") {
+                if store.api == nil {
+                    Text("未连接").foregroundStyle(Theme.ink2)
+                } else if store.walk.feedbackStatus == .unavailable {
+                    Text("当前服务不支持漫步偏好。").foregroundStyle(Theme.ink2)
+                } else if let api = store.api, store.walk.feedbackLoaded, !store.walk.feedback.isEmpty {
+                    ForEach(store.walk.feedback) { item in
+                        HStack {
+                            Text(item.label).foregroundStyle(Theme.ink)
+                            Spacer()
+                            Button {
+                                Task { await store.walk.removeFeedback(item.id, api: api) }
+                            } label: { Text("恢复").minTouchTarget() }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("恢复：\(item.label)")
+                        }
+                    }
+                    Button(role: .destructive) {
+                        Task { await store.walk.clearFeedback(api: api) }
+                    } label: { Text("清空全部").minTouchTarget() }
+                }
+                InlineError(message: store.walk.feedbackError)
+            }
+            .disabled(store.walk.feedbackWriting)
             if store.api != nil {
                 Section("语义索引") {
                     if let total = semantic?.total, let indexed = semantic?.indexed {
@@ -238,6 +262,9 @@ struct ConnectionSettingsView: View {
         .listStyle(.plain)
         .weijiSheetBackground()
         .navigationTitle("数据")
+        .task(id: store.api.map(ObjectIdentifier.init)) {
+            if let api = store.api { await store.walk.loadFeedback(api: api) }
+        }
         .safeAreaInset(edge: .bottom) { InlineError(message: error).padding(.horizontal, 24) }
         .task(id: store.api.map(ObjectIdentifier.init)) {
             obsidian = nil

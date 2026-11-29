@@ -282,6 +282,11 @@
         <div class="dialog-actions"><button class="button button-secondary" type="button" data-action="cancel-delete">保留笔记</button><button class="button button-danger" type="button" data-action="confirm-delete">确认删除</button></div>
       </div>
     </div>
+    <div id="walk-feedback-undo" class="toast undo-toast" hidden>
+      <span role="status"></span>
+      <button type="button" data-action="upgrade-walk-feedback" hidden></button>
+      <button type="button" data-action="undo-walk-feedback" hidden>撤销</button>
+    </div>
   </dialog>
 
   <dialog id="import-hub-dialog" class="dialog" aria-labelledby="import-hub-title">
@@ -570,6 +575,12 @@
         <button class="button button-secondary" type="button" data-action="semantic-status">语义索引</button>
         <p class="help-text" id="semantic-status" role="status" hidden></p>
         <button class="button button-secondary" type="button" data-action="semantic-reindex" hidden>重建索引</button>
+      </section>
+      <section class="auth-section" id="walk-feedback-section">
+        <h3 id="walk-feedback-heading">漫步偏好</h3>
+        <p class="meta" id="walk-feedback-status" role="status" hidden></p>
+        <ul id="walk-feedback-list" class="auth-list"></ul>
+        <button class="button button-secondary" type="button" data-action="clear-walk-feedback" hidden>清空全部</button>
       </section>
     </div>
   </dialog>

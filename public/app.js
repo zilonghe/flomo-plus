@@ -245,6 +245,7 @@ function updateProfile() {
 }
 
 let accountLifecycle = new AbortController();
+const walkFeedback = { status: 'unloaded', items: [], mutationEpoch: 0, writing: false, notice: null, pendingNote: null };
 let pendingProfileSave = null;
 let failedProfileSave = null;
 let pendingStyleSave = null;
@@ -253,6 +254,10 @@ function resetAccount() {
   state.syncEpoch++;
   accountLifecycle.abort();
   accountLifecycle = new AbortController();
+  Object.assign(walkFeedback, { status: 'unloaded', items: [], writing: false, notice: null, pendingNote: null });
+  walkFeedback.mutationEpoch++;
+  reader.relatedEpoch++;
+  renderWalkFeedback();
   pendingProfileSave = pendingStyleSave = null;
   failedProfileSave = failedStyleSave = null;
   closeAIChat();
@@ -415,6 +420,7 @@ async function syncNotes({ silent = false } = {}) {
         return fetchNotesSnapshot(pageUserId, snapshot?.etag, signal);
       });
       notesRequest?.catch(() => {});
+      const startMutationEpoch = walkFeedback.mutationEpoch;
       const result = await request('/api/session', undefined, signal);
       if (!result.user?.id || (pageUserId && result.user.id !== pageUserId)) {
         const switched = Boolean(result.user?.id);
@@ -425,6 +431,9 @@ async function syncNotes({ silent = false } = {}) {
         return;
       }
       state.user = result.user;
+      if (startMutationEpoch === walkFeedback.mutationEpoch && Array.isArray(result.walkFeedback)) {
+        installWalkFeedback(result.walkFeedback);
+      }
       state.authMode = result.authMode;
       state.codexAvailable = result.codexAvailable === true;
       state.codexMode = result.codexMode;
@@ -1062,7 +1071,7 @@ function finishCompose(note) {
   notify('笔记已保存');
 }
 
-const reader = { stack: [], random: false, controller: null, related: [], cache: new Map(), opener: null, scroll: 0, aiScroll: null };
+const reader = { stack: [], random: false, controller: null, related: [], relatedEpoch: 0, cache: new Map(), opener: null, scroll: 0, aiScroll: null };
 
 function openNote(id, { random = false, push = true } = {}) {
   if (!state.notes.has(id)) return false;
@@ -1070,6 +1079,7 @@ function openNote(id, { random = false, push = true } = {}) {
   if (dialog.open && state.noteID === id) return true;
   if (dialog.open && (state.detailWorking || !mayCloseNote())) return false;
   if (!dialog.open) {
+    walkFeedback.notice = null;
     reader.opener = document.activeElement;
     reader.scroll = window.scrollY;
     reader.aiScroll = ai.visible ? $('ai-chat-thread').scrollTop : null;
@@ -1108,6 +1118,8 @@ function closeNote(force = false) {
   reader.related = [];
   reader.stack = [];
   reader.random = false;
+  walkFeedback.notice = null;
+  renderWalkNotice();
   state.noteID = null;
   state.editRevision = null;
   $('note-dialog').close();
@@ -1147,6 +1159,7 @@ function renderDetail() {
   back.textContent = editing ? '取消' : '← 返回';
   back.setAttribute('aria-label', editing ? '取消编辑' : '返回');
   $('note-dialog').querySelector('[data-action="reader-shuffle"]').hidden = !reader.random;
+  renderWalkNotice();
 }
 
 function toggleEdit(enabled) {
@@ -1289,6 +1302,7 @@ function showSettingsPane(pane, trigger) {
   if (pane === 'root') (root.opener ?? root.firstElementChild).focus({ preventScroll: true });
   else back.focus({ preventScroll: true });
   if (pane === 'account' || pane === 'data') void loadAuthSettings();
+  if (pane === 'data') void loadWalkFeedback();
   if (pane === 'ai') {
     profileView.hidden = false;
     initProfile();
@@ -2258,30 +2272,200 @@ function focusCompose() {
   }
 }
 
-function renderReaderRelated() {
-  reader.related = reader.related.filter(item => state.notes.has(item.id) && item.id !== state.noteID);
-  const cards = reader.related.map(({ id }) => {
-    const note = state.notes.get(id);
-    const button = el('button', 'related-note');
-    button.type = 'button';
-    button.dataset.openNote = id;
-    button.append(el('span', 'related-snippet', note.body.trim().replace(/\s+/g, ' ')),
-      el('span', 'meta', noteSource(note) || dayHeading(new Date(note.createdAt))));
-    return button;
-  });
-  $('reader-related-list').replaceChildren(...cards);
-  $('reader-related').hidden = !cards.length;
+const walkFeedbackPath = '/api/walk/feedback';
+
+function canWriteWalkFeedback() {
+  return Boolean(state.user && !state.authSuspended && navigator.onLine && walkFeedback.status === 'loaded');
 }
 
-function loadReaderRelated(id) {
+function isWalkSuppressed(note) {
+  const tags = state.noteIndex?.byNote.get(note.id) ?? tagsFor(note.body);
+  const book = note.reading?.bookTitle?.trim().toLowerCase();
+  return walkFeedback.pendingNote === note.id || walkFeedback.items.some(rule => {
+    if (rule.kind === 'note') return note.id === rule.target;
+    if (rule.kind === 'book') return book === rule.target;
+    return matchesTagPrefix(tags, rule.target);
+  });
+}
+
+function walkUpgrade(item, note) {
+  const shared = item.sharedTags?.[0];
+  const book = note.reading?.bookTitle?.trim();
+  const tag = shared || tagsFor(note.body)[0];
+  if (!shared && book) return { kind: 'book', target: book, display: `《${book}》` };
+  return tag ? { kind: 'tag', target: tag, display: `#${tag}` } : null;
+}
+
+function renderWalkNotice() {
+  const bar = $('walk-feedback-undo');
+  const notice = walkFeedback.notice;
+  bar.hidden = !notice || state.editRevision !== null;
+  bar.querySelector('[role=status]').textContent = notice?.text ?? '';
+  const upgrade = bar.querySelector('[data-action="upgrade-walk-feedback"]');
+  const undo = bar.querySelector('[data-action="undo-walk-feedback"]');
+  upgrade.hidden = !notice?.upgrade || !canWriteWalkFeedback();
+  upgrade.textContent = notice?.upgrade ? `屏蔽 ${notice.upgrade.display}` : '';
+  undo.hidden = !notice?.id || !canWriteWalkFeedback();
+  upgrade.setAttribute('aria-disabled', String(walkFeedback.writing));
+  undo.setAttribute('aria-disabled', String(walkFeedback.writing));
+}
+
+function renderWalkFeedback() {
+  const { status, items, writing } = walkFeedback;
+  const canWrite = canWriteWalkFeedback() && !writing;
+  $('walk-feedback-heading').textContent = status === 'loaded' ? `漫步偏好 · ${items.length}` : '漫步偏好';
+  setError('walk-feedback-status', !navigator.onLine ? '离线' : status === 'unavailable' ? '当前服务不支持漫步偏好。' : '');
+  const list = $('walk-feedback-list');
+  const focused = list.contains(document.activeElement) ? document.activeElement.dataset.feedbackId : null;
+  list.replaceChildren(...items.map(item => {
+    const row = el('li');
+    const button = el('button', 'button', '恢复');
+    button.type = 'button';
+    button.dataset.action = 'remove-walk-feedback';
+    button.dataset.feedbackId = item.id;
+    button.setAttribute('aria-label', `恢复：${item.label}`);
+    button.setAttribute('aria-disabled', String(!canWrite));
+    row.append(el('span', null, item.label), button);
+    return row;
+  }));
+  const clear = $('walk-feedback-section').querySelector('[data-action="clear-walk-feedback"]');
+  clear.hidden = status !== 'loaded' || !items.length;
+  clear.setAttribute('aria-disabled', String(!canWrite));
+  if (focused) {
+    const next = [...list.querySelectorAll('button')].find(button => button.dataset.feedbackId === focused) ?? list.querySelector('button');
+    (next ?? $('settings-dialog').querySelector('[data-pane="root"]')).focus({ preventScroll: true });
+  }
+  renderWalkNotice();
+}
+
+function refreshWalkRelated() {
+  reader.relatedEpoch++;
+  reader.cache.clear();
+  reader.controller?.abort();
+  if ($('note-dialog').open) loadReaderRelated(state.noteID, { force: true });
+}
+
+function installWalkFeedback(items) {
+  const changed = items.length !== walkFeedback.items.length || items.some(item => !walkFeedback.items.some(old => old.id === item.id));
+  walkFeedback.items = items;
+  walkFeedback.status = 'loaded';
+  renderWalkFeedback();
+  if (changed) refreshWalkRelated();
+  else if ($('note-dialog').open) renderReaderRelated();
+}
+
+async function loadWalkFeedback() {
+  renderWalkFeedback();
+  if (!state.user || !navigator.onLine) return;
+  const signal = accountLifecycle.signal;
+  const epoch = state.syncEpoch;
+  const startMutationEpoch = walkFeedback.mutationEpoch;
+  const current = () => !signal.aborted && epoch === state.syncEpoch && startMutationEpoch === walkFeedback.mutationEpoch;
+  try {
+    const { items } = await request(walkFeedbackPath, undefined, signal);
+    if (current() && Array.isArray(items)) installWalkFeedback(items);
+  } catch (error) {
+    if (!current() || error.name === 'AbortError') return;
+    if (error.status === 404) {
+      walkFeedback.status = 'unavailable';
+      renderWalkFeedback();
+      if ($('note-dialog').open) renderReaderRelated();
+    } else setError('walk-feedback-status', error.message);
+  }
+}
+
+async function mutateWalkFeedback({ body, removeId, clear = false, upgrade = null, suggestion = null }) {
+  if (!canWriteWalkFeedback() || walkFeedback.writing) return;
+  const epoch = state.syncEpoch;
+  const signal = accountLifecycle.signal;
+  const current = () => !signal.aborted && epoch === state.syncEpoch;
+  walkFeedback.writing = true;
+  const optimistic = body?.kind === 'note';
+  const previousNotice = walkFeedback.notice;
+  const inReader = $('note-dialog').open;
+  if (optimistic) {
+    walkFeedback.pendingNote = body.target;
+    renderReaderRelated();
+  }
+  renderWalkFeedback();
+  try {
+    const result = await request(removeId ? `${walkFeedbackPath}/${encodeURIComponent(removeId)}` : walkFeedbackPath,
+      body, signal, body ? 'POST' : 'DELETE');
+    if (!current()) return;
+    walkFeedback.mutationEpoch++;
+    walkFeedback.pendingNote = null;
+    walkFeedback.items = clear ? [] : walkFeedback.items.filter(item => ![removeId, result.replacedId, result.item?.id].includes(item.id));
+    if (result.item) walkFeedback.items.unshift(result.item);
+    if (inReader && $('note-dialog').open) {
+      walkFeedback.notice = !body ? null : upgrade
+        ? { text: result.created ? `已屏蔽 ${upgrade.display}` : `已合并至既有 ${upgrade.display}`, id: result.created ? result.item.id : null }
+        : { text: result.created ? '已减少此类联想' : '已在漫步偏好中', id: result.created ? result.item.id : null,
+            upgrade: result.created ? suggestion : null, focusNoteId: body.focusNoteId };
+    }
+    refreshWalkRelated();
+  } catch (error) {
+    if (!current() || error.name === 'AbortError') return;
+    walkFeedback.pendingNote = null;
+    if (optimistic && $('note-dialog').open) renderReaderRelated();
+    if (inReader && $('note-dialog').open) walkFeedback.notice = { ...previousNotice, text: error.message };
+    else notify(error.message);
+  } finally {
+    if (current()) {
+      walkFeedback.writing = false;
+      renderWalkFeedback();
+      if (inReader && $('note-dialog').open && (document.activeElement === document.body || document.activeElement.closest('#walk-feedback-undo[hidden], #walk-feedback-undo button[hidden]'))) focusRelated();
+    }
+  }
+}
+
+function focusRelated(id) {
+  const list = $('reader-related-list');
+  const next = [...list.querySelectorAll('.related-note')].find(button => button.dataset.openNote === id) ?? list.querySelector('.related-note');
+  (next ?? document.querySelector('#walk-feedback-undo:not([hidden]) button:not([hidden])') ?? $('note-dialog').querySelector('[data-action="reader-back"]'))
+    .focus({ preventScroll: true });
+}
+
+function renderReaderRelated() {
+  const list = $('reader-related-list');
+  const active = document.activeElement;
+  const focusedId = list.contains(active) ? (active.dataset.openNote || active.dataset.noteId) : null;
+  const cards = reader.related.filter(item => {
+    const note = state.notes.get(item.id);
+    return note && item.id !== state.noteID && !isWalkSuppressed(note);
+  }).map(({ id }) => {
+    const note = state.notes.get(id);
+    const card = el('div', 'related-item');
+    const button = el('button', 'related-note');
+    const summary = note.body.trim().replace(/\s+/g, ' ');
+    button.type = 'button';
+    button.dataset.openNote = id;
+    button.append(el('span', 'related-snippet', summary), el('span', 'meta', noteSource(note) || dayHeading(new Date(note.createdAt))));
+    card.append(button);
+    if (canWriteWalkFeedback()) {
+      const dismiss = el('button', 'related-dismiss', '×');
+      dismiss.type = 'button';
+      dismiss.dataset.action = 'dismiss-related';
+      dismiss.dataset.noteId = id;
+      dismiss.setAttribute('aria-label', `减少此类相关笔记：${[...summary].slice(0, 20).join('')}`);
+      card.append(dismiss);
+    }
+    return card;
+  });
+  list.replaceChildren(...cards);
+  $('reader-related').hidden = !cards.length;
+  if (focusedId) focusRelated(focusedId);
+}
+
+function loadReaderRelated(id, { force = false } = {}) {
   reader.controller?.abort();
   reader.controller = null;
-  reader.related = reader.cache.get(id) ?? [];
+  const requestEpoch = reader.relatedEpoch;
+  if (!force) reader.related = reader.cache.get(id) ?? [];
   renderReaderRelated();
-  if (reader.cache.has(id)) return;
+  if (!force && reader.cache.has(id)) return;
   const controller = reader.controller = new AbortController();
   void request('/api/notes/' + encodeURIComponent(id) + '/related?limit=3', undefined, controller.signal).then(result => {
-    if (controller.signal.aborted || state.noteID !== id) return;
+    if (requestEpoch !== reader.relatedEpoch || controller.signal.aborted || state.noteID !== id) return;
     reader.related = result.related.slice(0, 3);
     reader.cache.set(id, reader.related);
     renderReaderRelated();
@@ -2289,6 +2473,11 @@ function loadReaderRelated(id) {
     if (!controller.signal.aborted && error.name !== 'AbortError') console.warn('暂时无法读取相关笔记。');
   });
 }
+
+for (const event of ['offline', 'online']) window.addEventListener(event, () => {
+  renderWalkFeedback();
+  if ($('note-dialog').open) renderReaderRelated();
+});
 
 function syncReaderNotes() {
   reader.cache.clear();
@@ -2303,12 +2492,18 @@ function syncReaderNotes() {
 }
 
 function shuffleReader(random = false) {
-  const choices = [...state.notes.keys()].filter(id => id !== state.noteID);
+  const choices = [...state.notes.values()].filter(note => note.id !== state.noteID && !isWalkSuppressed(note));
   if (!choices.length) {
-    if (!state.noteID) notify('先记录一条笔记');
+    const text = state.notes.size ? '没有可随机阅读的笔记。' : '先记录一条笔记';
+    if ($('note-dialog').open) {
+      if (!walkFeedback.writing) {
+        walkFeedback.notice = { text };
+        renderWalkNotice();
+      }
+    } else notify(text);
     return;
   }
-  openNote(choices[Math.floor(Math.random() * choices.length)], { random });
+  openNote(choices[Math.floor(Math.random() * choices.length)].id, { random });
 }
 
 function emptyAIState() {
@@ -4355,6 +4550,23 @@ const actions = {
   },
   'open-random-walk': () => shuffleReader(true),
   'reader-shuffle': () => shuffleReader(),
+  'dismiss-related': button => {
+    const target = button.dataset.noteId;
+    const item = reader.related.find(item => item.id === target);
+    const note = state.notes.get(target);
+    if (item && note) void mutateWalkFeedback({ body: { kind: 'note', target, focusNoteId: state.noteID }, suggestion: walkUpgrade(item, note) });
+  },
+  'upgrade-walk-feedback': () => {
+    const { upgrade, id, focusNoteId } = walkFeedback.notice ?? {};
+    if (upgrade && id) void mutateWalkFeedback({ body: { kind: upgrade.kind, target: upgrade.target, replaceId: id, focusNoteId }, upgrade });
+  },
+  'undo-walk-feedback': () => {
+    if (walkFeedback.notice?.id) void mutateWalkFeedback({ removeId: walkFeedback.notice.id });
+  },
+  'remove-walk-feedback': button => void mutateWalkFeedback({ removeId: button.dataset.feedbackId }),
+  'clear-walk-feedback': () => {
+    if (walkFeedback.items.length) void mutateWalkFeedback({ clear: true });
+  },
   'reader-back': readerBack,
   'reader-options': () => setUtilityMenu('reader-options', $('reader-options').hidden),
   'copy-note': () => {

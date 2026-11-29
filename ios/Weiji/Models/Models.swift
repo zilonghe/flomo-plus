@@ -74,6 +74,32 @@ struct RelatedNotes: Decodable, Sendable {
     let related: [Item]
 }
 
+enum WalkFeedbackKind: String, Codable, Sendable { case note, tag, book }
+
+struct WalkFeedbackItem: Decodable, Equatable, Identifiable, Sendable {
+    let id: String
+    let kind: WalkFeedbackKind
+    let target: String
+    let label: String
+    let focusNoteId: String?
+    let createdAt: String
+}
+
+struct WalkFeedbackUpgrade: Equatable, Sendable {
+    let kind: WalkFeedbackKind
+    let target: String
+
+    var display: String { kind == .book ? "《\(target)》" : "#\(target)" }
+
+    static func suggest(for item: RelatedNotes.Item) -> Self? {
+        if let tag = item.sharedTags.first { return Self(kind: .tag, target: tag) }
+        if let book = item.note.reading?.bookTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !book.isEmpty {
+            return Self(kind: .book, target: book)
+        }
+        return TagParser.tags(in: item.note.body).first.map { Self(kind: .tag, target: $0) }
+    }
+}
+
 struct Citation: Codable, Sendable {
     let ref: String
     let noteId: String
@@ -120,6 +146,7 @@ struct SessionInfo: Decodable, Sendable {
     let codexAvailable: Bool
     let codexMode: String?
     let authMode: String?
+    let walkFeedback: [WalkFeedbackItem]?
     var defaultProvider: AIProvider { codexAvailable ? .codex : .openai }
 }
 

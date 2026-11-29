@@ -310,10 +310,32 @@ html, body {
   color: var(--color-text-secondary);
 }
 .related-item {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 3px 8px;
 }
+.related-item > :not(button) { grid-column: 1; }
+.walk-dismiss {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--color-text-secondary);
+  border: 0;
+  background: transparent;
+}
+.walk-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  margin: 0 16px 8px;
+  background: var(--color-inverse-bg);
+  color: var(--color-inverse-text);
+  font: var(--type-meta);
+}
+.walk-undo button { min-width: 44px; min-height: 44px; color: inherit; font: inherit; border: 0; background: transparent; }
 .related-snippet {
   font: 400 14px/21px var(--font-body);
   color: var(--color-text);

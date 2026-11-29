@@ -284,6 +284,26 @@
       "h": 812,
       "title": "04 Web 375px 移动端 · ≥48px 热区"
     },
+    "web-mobile-reader": {
+      "file": "pages/web/mobile.html",
+      "page": "web-minimal",
+      "x": 0,
+      "y": 1240,
+      "w": 375,
+      "h": 812,
+      "title": "05 Web 375px · 相关笔记反馈与撤销",
+      "props": { "mode": "reader" }
+    },
+    "web-mobile-walk-settings": {
+      "file": "pages/web/mobile.html",
+      "page": "web-minimal",
+      "x": 0,
+      "y": 2220,
+      "w": 375,
+      "h": 812,
+      "title": "06 Web 375px · 设置 → 数据 → 漫步偏好",
+      "props": { "mode": "data" }
+    },
     "web-notes": {
       "file": "pages/web/notes.html",
       "page": "web-minimal",

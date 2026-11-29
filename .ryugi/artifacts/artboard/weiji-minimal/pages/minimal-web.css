@@ -181,6 +181,40 @@ html, body {
   color: var(--color-text-secondary);
 }
 
+.related-grid article { position: relative; padding-right: 36px; }
+.related-grid .walk-dismiss { position: absolute; right: 0; bottom: 0; min-width: 36px; }
+.walk-dismiss, .walk-undo button {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 8px;
+  font: inherit;
+  color: var(--color-text-secondary);
+  background: transparent;
+  border: 0;
+}
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  .related-grid .walk-dismiss { opacity: 0; }
+  .related-grid article:hover .walk-dismiss, .related-grid article:focus-within .walk-dismiss { opacity: 1; }
+}
+.walk-mobile-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.walk-mobile-reader { padding-top: 24px; padding-bottom: 20px; }
+.walk-mobile-reader .web-reader-prose { margin-top: 20px; }
+.walk-mobile-settings { margin-top: 24px; border-top: 1px solid var(--color-separator); }
+.walk-mobile-settings h3 { margin: 16px 0 0; }
+.walk-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  align-self: center;
+  margin: 0 16px 12px;
+  padding: 0 12px;
+  background: var(--color-inverse-bg);
+  color: var(--color-inverse-text);
+  font: var(--type-meta);
+}
+.walk-undo button { color: inherit; }
+
 /* Web AI — single column, quiet history popover on demand */
 .ai-user {
   align-self: flex-end;

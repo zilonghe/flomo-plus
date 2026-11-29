@@ -115,7 +115,16 @@ export function diversifyRelated(ranked, metadata, focusId, limit) {
   return [...primary, ...sameBookLimited, ...otherOverflow, ...sameBookOverflow].slice(0, limit);
 }
 
-export function rankNoteIds(metadata, { focusId, queryTokens, limit = 10, excludeIds = [], includeIds, vector, vectors, matches }) {
+export function hydrateWalkFeedback(rules, metadata, allTokens, vectors) {
+  return rules && {
+    ...rules,
+    negativeNotes: [...(rules.excludedNoteIds ?? [])].filter(id => metadata.has(id)).map(id => ({
+      id, tags: metadata.get(id).tags, tokens: allTokens.get(id), vector: vectors?.get(id)?.vector,
+    })),
+  };
+}
+
+export function rankNoteIds(metadata, { focusId, queryTokens, limit = 10, excludeIds = [], includeIds, vector, vectors, matches, allTokens, walkFeedback }) {
   const isQuery = focusId === undefined;
   const focus = metadata.get(focusId);
   const excluded = new Set(excludeIds);
@@ -124,8 +133,12 @@ export function rankNoteIds(metadata, { focusId, queryTokens, limit = 10, exclud
   const tokens = new Set(queryTokens);
   if (isQuery && !tokens.size) return [];
   const ranked = [];
+  for (const id of walkFeedback?.excludedNoteIds ?? []) excluded.add(id);
+  const blockedBooks = new Set(walkFeedback?.excludedBooks);
+  const blockedTags = walkFeedback?.excludedTags ?? [];
   for (const [id, note] of metadata) {
     if (excluded.has(id) || (included && !included.has(id))) continue;
+    if (blockedBooks.has(note.bookTitle) || blockedTags.some(blocked => note.tags.some(tag => tag === blocked || tag.startsWith(blocked + '/')))) continue;
     const candidateVector = vectors?.get(id)?.vector;
     const hasVectors = Boolean(vector && candidateVector && vector.length === candidateVector.length);
     const noteTokens = matches.get(id);
@@ -138,7 +151,27 @@ export function rankNoteIds(metadata, { focusId, queryTokens, limit = 10, exclud
     });
     if (score > 0) ranked.push({ id, score, relevancePercent: Math.round(score * 100), sharedTags });
   }
-  ranked.sort((a, b) => b.score - a.score || String(metadata.get(b.id).createdAt).localeCompare(String(metadata.get(a.id).createdAt)) || a.id.localeCompare(b.id));
+  const compare = (a, b) => b.score - a.score || String(metadata.get(b.id).createdAt).localeCompare(String(metadata.get(a.id).createdAt)) || a.id.localeCompare(b.id);
+  ranked.sort(compare);
+  if (walkFeedback?.negativeNotes?.length) {
+    const negatives = walkFeedback.negativeNotes.map(n => ({ ...n, tokens: new Set(n.tokens), tags: n.tags ?? [] }));
+    for (const candidate of ranked.slice(0, Math.max(limit * 10, 100))) {
+      const cVector = vectors?.get(candidate.id)?.vector;
+      const cTokens = allTokens?.get(candidate.id) ?? matches.get(candidate.id) ?? [];
+      const note = metadata.get(candidate.id);
+      let maxExcess = 0;
+      for (const n of negatives) {
+        const excess = cVector?.length && cVector.length === n.vector?.length
+          ? (cosineSimilarity(cVector, n.vector) - 0.62) / 0.38
+          : (0.72 * tokenOverlap(n.tokens, cTokens, false) + 0.28 * metaScore(n, note, n.tags.filter(tag => note.tags.includes(tag))) - 0.25) / 0.75;
+        maxExcess = Math.max(maxExcess, Math.min(1, excess));
+        if (maxExcess === 1) break;
+      }
+      candidate.score *= 1 - 0.85 * maxExcess;
+      candidate.relevancePercent = Math.round(candidate.score * 100);
+    }
+    ranked.sort(compare);
+  }
   return isQuery ? ranked.slice(0, limit) : diversifyRelated(ranked, metadata, focusId, limit);
 }
 
@@ -150,12 +183,13 @@ function rankLexicalNotes(notes, queryTokens, opts, focus) {
     matches.set(note.id, tokenizeForFts(noteIndexText(note)));
   }
   if (focus) metadata.set(focus.id, noteMetadata(focus));
-  return rankNoteIds(metadata, { ...opts, queryTokens, matches, focusId: focus?.id })
+  const walkFeedback = opts.walkFeedback && hydrateWalkFeedback(opts.walkFeedback, metadata, matches);
+  return rankNoteIds(metadata, { ...opts, queryTokens, matches, walkFeedback, focusId: focus?.id })
     .map(item => ({ ...item, note: byId.get(item.id) }));
 }
 
-export function lexicalFallbackRelated(focusNote, allNotes, limit) {
-  return rankLexicalNotes(allNotes, tokenizeForFts(noteIndexText(focusNote)), { limit }, focusNote);
+export function lexicalFallbackRelated(focusNote, allNotes, limit, { walkFeedback } = {}) {
+  return rankLexicalNotes(allNotes, tokenizeForFts(noteIndexText(focusNote)), { limit, walkFeedback }, focusNote);
 }
 
 export function lexicalFallbackSearch(query, allNotes, opts) {

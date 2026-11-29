@@ -1,6 +1,6 @@
 import {
   blobToVector, contentHashHex, ftsQueryForTokens, normalizeVector, noteIndexText, noteMetadata,
-  rankNoteIds, tokenizeForFts, vectorToBlob,
+  hydrateWalkFeedback, rankNoteIds, tokenizeForFts, vectorToBlob,
 } from './retrieval.js';
 
 function makeEmbedder(env) {
@@ -325,14 +325,18 @@ export function createSemanticEngine({ database, env = {}, embedder, now = () =>
     return ranked.filter(item => payloads.has(item.id)).map(item => ({ ...item, note: payloads.get(item.id) }));
   }
 
-  async function getRelatedNotes(account, noteId, limit = 10, { readOnly = false } = {}) {
+  async function getRelatedNotes(account, noteId, limit = 10, { readOnly = false, walkFeedback = null } = {}) {
     if (!readOnly && !accountState(account).ready) await reconcileAccount(account);
     const row = currentNote.get(account, noteId);
     if (!row) return null;
     const state = retrievalState(account);
     const queryTokens = state.coldTokens?.get(noteId) ?? splitTokens(state.fts.get(noteId)?.tokens);
     const vector = state.vectors.get(noteId)?.vector;
-    const related = retrieve(account, state, queryTokens, { focusId: noteId, limit, vector });
+    const allTokens = walkFeedback && (state.coldTokens ?? { get: id => splitTokens(state.fts.get(id)?.tokens) });
+    const related = retrieve(account, state, queryTokens, {
+      focusId: noteId, limit, vector, allTokens,
+      walkFeedback: hydrateWalkFeedback(walkFeedback, state.metadata, allTokens, state.vectors),
+    });
     return { focus: JSON.parse(row.payload), mode: vector ? 'hybrid' : 'lexical', indexed: state.vectors.size,
       total: state.metadata.size, related };
   }

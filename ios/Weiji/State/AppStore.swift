@@ -186,6 +186,7 @@ final class AppStore {
                     await replace(with: entry.snapshot.notes, etag: entry.snapshot.etag, persist: false)
                 }
                 guard stamp == connectionGeneration, !Task.isCancelled else { return }
+                let feedbackEpoch = walk.feedbackMutationEpoch
                 let session: SessionInfo = try await probe.get("/api/session")
                 try Task.checkCancellation()
                 guard stamp == connectionGeneration else { return }
@@ -227,6 +228,7 @@ final class AppStore {
                     await self?.rejectConnection(config, failure: failure, generation: stamp)
                 })
                 api = client
+                walk.bindFeedback(api: client, sessionItems: session.walkFeedback, startMutationEpoch: feedbackEpoch)
                 if let rejectedChatDraft, rejectedChatDraft.key == key { chat.draft = rejectedChatDraft.text }
                 rejectedChatDraft = nil
                 settingsSection = nil
@@ -529,7 +531,13 @@ final class AppStore {
     }
 
     func openRandomRead() {
-        guard let api, let note = walk.randomNote(in: index) else { return }
+        guard let api else { return }
+        guard let note = walk.randomNote(in: index) else {
+            error = "没有可随机阅读的笔记。"
+            return
+        }
+        error = nil
+        walk.clearFeedbackNotice()
         detail = Detail(note: note, source: .walk)
         walk.pivot(to: note.id, api: api, keepHistory: false)
     }

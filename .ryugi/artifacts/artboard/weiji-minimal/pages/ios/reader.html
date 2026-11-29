@@ -43,6 +43,8 @@
   <script>
     const mode = (window.ryugiProps || {}).mode || "read";
     const root = document.getElementById("root");
+    const dismiss = `<button class="walk-dismiss" aria-label="减少此类相关笔记"><ryugi-icon symbol="xmark" name="x" size="14"></ryugi-icon></button>`;
+    const undo = `<aside class="walk-undo"><span role="status">已减少此类联想</span><button>屏蔽《少，但是更好》</button><button>撤销</button></aside>`;
 
     if (mode === "edit") {
       root.innerHTML = `
@@ -134,6 +136,10 @@
           </section>
         </main>
       `;
+    }
+    if (mode !== "edit") {
+      for (const row of root.querySelectorAll(".related-item")) row.insertAdjacentHTML("beforeend", dismiss);
+      root.insertAdjacentHTML("beforeend", undo);
     }
   </script>
 </body>

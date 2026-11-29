@@ -51,9 +51,41 @@
       </section>
     </main>
 
-    <div class="mob-fab" aria-label="记一条">
-      <ryugi-icon name="plus" size="22"></ryugi-icon>
-    </div>
+    <div class="mob-fab" aria-label="记一条"><ryugi-icon name="plus" size="22"></ryugi-icon></div>
   </div>
+  <script>
+    const mode = window.ryugiProps?.mode;
+    const shell = document.querySelector('.mobile-sheet');
+    if (mode === 'reader') {
+      const rows = [
+        ['好的设计是尽可能少的设计。', '《少，但是更好》'],
+        ['去掉分隔线后，留白本身就成了结构。', '今天'],
+        ['把同步图标拿掉后，列表突然安静下来。', '11月26日'],
+      ];
+      shell.innerHTML = `
+        <header class="mob-top"><button class="walk-dismiss">← 返回</button><div><button class="walk-dismiss">换一条</button><button class="walk-dismiss">编辑</button></div></header>
+        <main class="mob-body walk-mobile-reader">
+          <div class="day-head">2026年11月26日 · 14:20</div>
+          <p class="web-reader-prose">真正的简洁不是删掉必要功能，而是删掉让人分心的解释与装饰。</p>
+          <section class="related-block" aria-label="相关笔记">
+            <div class="related-heading">相关笔记</div>
+            ${rows.map(([body, meta]) => `<article class="walk-mobile-row"><div><div class="related-snippet">${body}</div><div class="related-meta">${meta}</div></div><button class="walk-dismiss" aria-label="减少此类相关笔记">×</button></article>`).join('')}
+          </section>
+        </main>
+        <aside class="walk-undo"><span role="status">已减少此类联想</span><button>屏蔽 #设计</button><button>撤销</button></aside>`;
+    } else if (mode === 'data') {
+      shell.innerHTML = `
+        <header class="mob-top"><button class="walk-dismiss">← 返回</button><strong>数据</strong><button class="walk-dismiss" aria-label="关闭设置">×</button></header>
+        <main class="mob-body">
+          <button class="walk-dismiss" style="align-self:start">导入笔记</button>
+          <button class="walk-dismiss" style="align-self:start">语义索引</button>
+          <section class="walk-mobile-settings" aria-label="漫步偏好">
+            <h3 class="related-heading">漫步偏好 · 1</h3>
+            <div class="walk-mobile-row"><span>#设计/极简</span><button class="walk-dismiss">恢复</button></div>
+            <button class="walk-dismiss">清空全部</button>
+          </section>
+        </main>`;
+    }
+  </script>
 </body>
 </html>
