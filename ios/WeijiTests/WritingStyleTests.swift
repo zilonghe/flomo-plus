@@ -61,7 +61,7 @@ final class WritingStyleTests: XCTestCase {
             wire.reply(path, status: status, body: body)
             await store.load(api: api)
             XCTAssertFalse(store.loaded)
-            XCTAssertNotNil(store.error)
+            XCTAssertNotNil(store.loadError)
             XCTAssertNil(store.saveRules("文本", api: api))
             XCTAssertNil(store.addAnchor("note", api: api))
             XCTAssertNil(store.pendingAnchorIDs)
@@ -72,7 +72,7 @@ final class WritingStyleTests: XCTestCase {
         await store.load(api: api)
         XCTAssertTrue(store.loaded)
         XCTAssertNil(store.style)
-        XCTAssertNil(store.error)
+        XCTAssertNil(store.loadError)
 
         let tooLong = String(repeating: "🙂", count: 751)
         XCTAssertNil(store.saveRules(tooLong, api: api))
@@ -83,6 +83,15 @@ final class WritingStyleTests: XCTestCase {
         XCTAssertEqual(store.rules, "")
         XCTAssertEqual(store.error, "稍后重试")
 
+        wire.reply(path, status: 503, body: #"{"error":"刷新失败"}"#)
+        await store.load(api: api)
+        XCTAssertEqual(store.loadError, "刷新失败")
+        XCTAssertEqual(store.error, "稍后重试")
+        wire.reply(path, body: empty)
+        await store.load(api: api)
+        XCTAssertNil(store.loadError)
+        XCTAssertEqual(store.error, "稍后重试")
+
         wire.reply(path, method: "POST", body: envelope(style(draft, ids: "[]", anchors: "[]")))
         try await expectSave(store.saveRules(draft, api: api), succeeds: true)
         let writes = wire.requests(path, method: "POST")
@@ -90,6 +99,46 @@ final class WritingStyleTests: XCTestCase {
         XCTAssertTrue(writes.allSatisfy { $0.keys.sorted() == ["rules"] && $0["rules"] as? String == draft })
         XCTAssertEqual(store.rules, draft)
         XCTAssertNil(store.error)
+    }
+
+    func testColdLoadBlocksGenerationUntilExplicitEmptyResponse() async throws {
+        let wire = try StyleHTTP()
+        defer { wire.close() }
+        let api = wire.api()
+        let store = WritingStyleStore()
+        wire.reply(generationPath, body: generated("新提炼"), stream: true)
+
+        func expectBlocked() async {
+            let task = store.generate(api: api, options: openAI, codexMode: nil)
+            XCTAssertNil(task)
+            await task?.value
+            XCTAssertTrue(wire.requests(generationPath).isEmpty)
+        }
+
+        let first = Task { await store.load(api: api) }
+        try await wait { wire.waiting(path) == 1 }
+        XCTAssertTrue(store.loading)
+        await expectBlocked()
+        XCTAssertTrue(store.loading)
+        try XCTUnwrap(wire.take(path)).complete(status: 503, body: #"{"error":"暂时不可用"}"#)
+        await first.value
+        await expectBlocked()
+
+        for body in ["{}", #"{"style":{"rules":"损坏"}}"#] {
+            wire.reply(path, body: body)
+            await store.load(api: api)
+            XCTAssertFalse(store.loaded)
+            await expectBlocked()
+        }
+
+        wire.reply(path, body: empty)
+        await store.load(api: api)
+        XCTAssertTrue(store.loaded)
+        XCTAssertNil(store.style)
+        let extraction = try XCTUnwrap(store.generate(api: api, options: openAI, codexMode: nil))
+        await extraction.value
+        XCTAssertEqual(wire.requests(generationPath).count, 1)
+        XCTAssertEqual(store.rules, "新提炼")
     }
 
     func testAnchorWritesKeepExistingIDsAndRejectedSelectionUntilExplicitRemoval() async throws {

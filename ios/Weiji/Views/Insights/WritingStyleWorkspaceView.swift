@@ -25,8 +25,8 @@ struct WritingStyleWorkspaceView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                InlineError(message: style.error ?? (blocked ? WritingStyleStore.relayMessage : nil))
-                if !style.loaded && !style.loading && !busy && style.error != nil {
+                InlineError(message: style.loadError ?? style.error ?? (blocked ? WritingStyleStore.relayMessage : nil))
+                if !style.loading && !busy && style.loadError != nil {
                     Button("重新加载") {
                         Task { if let api { await style.load(api: api) } }
                     }
@@ -75,7 +75,7 @@ struct WritingStyleWorkspaceView: View {
                     }
                 }
                 .buttonStyle(.weijiPrimary)
-                .disabled(api == nil || (!style.generating && (busy || blocked)))
+                .disabled(api == nil || (!style.generating && (!canEdit || blocked)))
                 .accessibilityIdentifier("style-generate-button")
             }
             if style.scope.range == "custom" {
@@ -92,7 +92,7 @@ struct WritingStyleWorkspaceView: View {
             }
             if !style.rules.isEmpty {
                 MarkdownBlockView(text: style.rules)
-            } else if !style.generating && !style.loading {
+            } else if style.loaded && !style.generating && !style.loading {
                 Text("暂无写作规则").font(Theme.TypeScale.body).foregroundStyle(Theme.ink2)
             }
             Button("编辑规则") { rules = style.rules; sheet = .rules }

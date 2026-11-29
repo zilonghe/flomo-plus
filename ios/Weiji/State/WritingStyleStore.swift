@@ -15,6 +15,7 @@ final class WritingStyleStore {
     private(set) var saving = false
     private(set) var generating = false
     private(set) var testing = false
+    private(set) var loadError: String?
     private(set) var error: String?
     private(set) var anchorError: String?
     private(set) var testError: String?
@@ -51,6 +52,7 @@ final class WritingStyleStore {
         saving = false
         generating = false
         testing = false
+        loadError = nil
         error = nil
         anchorError = nil
         testError = nil
@@ -81,14 +83,12 @@ final class WritingStyleStore {
                 try Task.checkCancellation()
                 let response: WritingStyleResponse = try await api.get(Self.path)
                 guard current(stamp) else { return }
-                if !loaded {
-                    if scope == initialScope { scope = response.style?.scope ?? InsightScope() }
-                    error = nil
-                }
+                if !loaded, scope == initialScope { scope = response.style?.scope ?? InsightScope() }
                 style = response.style
                 loaded = true
+                loadError = nil
             } catch {
-                if current(stamp) { self.error = error.localizedDescription }
+                if current(stamp) { loadError = error.localizedDescription }
             }
         }
         loadTask = task
@@ -171,7 +171,7 @@ final class WritingStyleStore {
 
     @discardableResult
     func generate(api: WeijiAPIClient, options: AIOptions, codexMode: String?) -> Task<Void, Never>? {
-        guard !busy else { return nil }
+        guard loaded, !busy else { return nil }
         guard !Self.blocksGeneration(options, codexMode: codexMode) else {
             error = Self.relayMessage
             return nil
@@ -200,7 +200,6 @@ final class WritingStyleStore {
                 }
                 guard current(stamp) else { return }
                 style = response.style
-                loaded = true
                 suggestions = response.suggestedAnchors
             } catch {
                 if current(stamp) { self.error = error.localizedDescription }
