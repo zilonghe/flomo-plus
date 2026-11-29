@@ -46,7 +46,7 @@
       "kind": "title",
       "page": "ios-ai",
       "x": 0,
-      "y": -280,
+      "y": -600,
       "w": 720,
       "text": "iOS · AI 空间与三行设置",
       "description": "取消独立洞察 Tab 与「对话｜洞察」二段导航：AI 空态即输入框 + 淡墨预设视角，报告即首条回答、直接打字追问、历史按时间混排；输入栏去除模型名与思考深度常驻胶囊；设置严格三行（账号 / AI / 数据）。"
@@ -54,7 +54,7 @@
     "s-ai-rules": {
       "kind": "sticky",
       "page": "ios-ai",
-      "x": 1044,
+      "x": 2088,
       "y": 1320,
       "w": 380,
       "text": "AI 与设置极简契约：\n• 0 sparkles 图标、0 推荐问题阴影胶囊、0 AI 消息卡片框\n• 空会话隐藏无意义的「新对话」与模型胶囊（单次覆盖才静默露出）\n• 检索过程默认折叠为单行「参考了 4 条笔记 ›」\n• 在途流切换弹窗保护与草稿隔离完整保留\n• 设置去掉「高级」杂物屉与 5 色换肤，个人画像归「设置 › AI」可读改清空"
@@ -251,6 +251,30 @@
         "view": "profile"
       }
     },
+    "ios-settings-writing-style": {
+      "file": "pages/ios/writing-style.html",
+      "page": "ios-ai",
+      "x": 1044,
+      "y": 1320,
+      "w": 402,
+      "h": 874,
+      "title": "07 写作风格 · 管理与盲测",
+      "props": {
+        "state": "blind"
+      }
+    },
+    "ios-settings-style-reveal": {
+      "file": "pages/ios/writing-style.html",
+      "page": "ios-ai",
+      "x": 1566,
+      "y": 1320,
+      "w": 402,
+      "h": 874,
+      "title": "08 写作风格 · 投票揭晓",
+      "props": {
+        "state": "reveal"
+      }
+    },
     "web-mobile": {
       "file": "pages/web/mobile.html",
       "page": "web-minimal",
@@ -400,6 +424,16 @@
       "from": "ios-ai-empty",
       "to": "ios-ai-history",
       "label": "点左上「历史」"
+    },
+    "e-profile-style": {
+      "from": "ios-settings-profile",
+      "to": "ios-settings-writing-style",
+      "label": "切换写作风格"
+    },
+    "e-style-reveal": {
+      "from": "ios-settings-writing-style",
+      "to": "ios-settings-style-reveal",
+      "label": "盲测投票后揭晓"
     },
     "e-settings-profile": {
       "from": "ios-settings",
