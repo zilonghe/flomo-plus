@@ -37,10 +37,11 @@ final class WalkStore {
     enum FeedbackStatus { case unloaded, loaded, unavailable }
 
     struct FeedbackNotice {
-        let text: String
+        var text: String? = nil
         var undoId: String? = nil
         var upgrade: WalkFeedbackUpgrade? = nil
         var focusNoteId: String? = nil
+        var error: String? = nil
     }
 
     private struct FeedbackList: Decodable, Sendable { let items: [WalkFeedbackItem] }
@@ -60,7 +61,8 @@ final class WalkStore {
 
     private(set) var feedbackStatus = FeedbackStatus.unloaded
     private(set) var feedback: [WalkFeedbackItem] = []
-    private(set) var feedbackNotice: FeedbackNotice?
+    private var readerVisit: UUID?
+    private var readerNotice: FeedbackNotice?
     private(set) var feedbackError: String?
     private(set) var feedbackWriting = false
     var feedbackLoaded: Bool { feedbackStatus == .loaded }
@@ -93,7 +95,8 @@ final class WalkStore {
         feedbackClient = nil
         feedbackStatus = .unloaded
         feedback = []
-        feedbackNotice = nil
+        readerVisit = nil
+        readerNotice = nil
         feedbackError = nil
         feedbackWriting = false
         pendingNoteId = nil
@@ -237,20 +240,36 @@ final class WalkStore {
         }
     }
 
-    func dismissRelated(_ item: RelatedNotes.Item, focusNoteId: String, api: WeijiAPIClient) async {
+    func beginReaderVisit(_ visit: UUID) {
+        guard readerVisit != visit else { return }
+        readerVisit = visit
+        readerNotice = nil
+    }
+
+    func endReaderVisit(_ visit: UUID) {
+        guard readerVisit == visit else { return }
+        readerVisit = nil
+        readerNotice = nil
+    }
+
+    func feedbackNotice(for visit: UUID) -> FeedbackNotice? {
+        readerVisit == visit ? readerNotice : nil
+    }
+
+    func dismissRelated(_ item: RelatedNotes.Item, focusNoteId: String, api: WeijiAPIClient, visit: UUID) async {
         await mutateFeedback(api: api, body: FeedbackWrite(kind: .note, target: item.id, focusNoteId: focusNoteId),
-                             suggestion: WalkFeedbackUpgrade.suggest(for: item))
+                             suggestion: WalkFeedbackUpgrade.suggest(for: item), visit: visit)
     }
 
-    func upgradeFeedback(api: WeijiAPIClient) async {
-        guard let notice = feedbackNotice, let upgrade = notice.upgrade, let id = notice.undoId else { return }
+    func upgradeFeedback(api: WeijiAPIClient, visit: UUID) async {
+        guard let notice = feedbackNotice(for: visit), let upgrade = notice.upgrade, let id = notice.undoId else { return }
         await mutateFeedback(api: api, body: FeedbackWrite(kind: upgrade.kind, target: upgrade.target,
-                             focusNoteId: notice.focusNoteId, replaceId: id), suggestion: upgrade)
+                             focusNoteId: notice.focusNoteId, replaceId: id), suggestion: upgrade, visit: visit)
     }
 
-    func undoFeedback(api: WeijiAPIClient) async {
-        guard let id = feedbackNotice?.undoId else { return }
-        await removeFeedback(id, api: api)
+    func undoFeedback(api: WeijiAPIClient, visit: UUID) async {
+        guard let id = feedbackNotice(for: visit)?.undoId else { return }
+        await mutateFeedback(api: api, removeId: id, visit: visit)
     }
 
     func removeFeedback(_ id: String, api: WeijiAPIClient) async {
@@ -262,14 +281,13 @@ final class WalkStore {
         await mutateFeedback(api: api)
     }
 
-    func clearFeedbackNotice() { feedbackNotice = nil }
-
     private func mutateFeedback(api: WeijiAPIClient, body: FeedbackWrite? = nil, removeId: String? = nil,
-                                suggestion: WalkFeedbackUpgrade? = nil) async {
-        guard canWriteFeedback(api: api) else { return }
+                                suggestion: WalkFeedbackUpgrade? = nil, visit: UUID? = nil) async {
+        guard canWriteFeedback(api: api), visit == nil || readerVisit == visit else { return }
         let epoch = sessionEpoch
         feedbackWriting = true
-        feedbackError = nil
+        if visit == nil { feedbackError = nil }
+        else { readerNotice?.error = nil }
         pendingNoteId = body?.kind == .note ? body?.target : nil
         defer {
             if isCurrent(api, epoch) {
@@ -277,28 +295,51 @@ final class WalkStore {
                 feedbackWriting = false
             }
         }
+        var alreadyRemoved = false
         do {
             if let body {
                 let receipt: FeedbackReceipt = try await api.post(Self.feedbackPath, body)
                 guard isCurrent(api, epoch) else { return }
                 feedback.removeAll { $0.id == receipt.replacedId || $0.id == receipt.item.id }
                 feedback.insert(receipt.item, at: 0)
-                let text = body.kind == .note
-                    ? (receipt.created ? "已减少此类联想" : "已在漫步偏好中")
-                    : (receipt.created ? "已屏蔽" : "已合并至既有") + " " + (suggestion?.display ?? receipt.item.label)
-                feedbackNotice = FeedbackNotice(text: text, undoId: receipt.created ? receipt.item.id : nil,
-                    upgrade: receipt.created && body.kind == .note ? suggestion : nil, focusNoteId: body.focusNoteId)
+                if let visit, readerVisit == visit {
+                    let text = body.kind == .note
+                        ? (receipt.created ? "已减少此类联想" : "已在漫步偏好中")
+                        : (receipt.created ? "已屏蔽" : "已合并至既有") + " " + (suggestion?.display ?? receipt.item.label)
+                    readerNotice = FeedbackNotice(text: text, undoId: receipt.created ? receipt.item.id : nil,
+                        upgrade: receipt.created && body.kind == .note ? suggestion : nil, focusNoteId: body.focusNoteId)
+                }
             } else {
-                let _: FeedbackDelete = try await api.delete(removeId.map { "\(Self.feedbackPath)/\($0)" } ?? Self.feedbackPath)
+                do {
+                    let _: FeedbackDelete = try await api.delete(removeId.map { "\(Self.feedbackPath)/\($0)" } ?? Self.feedbackPath)
+                } catch let failure as WeijiAPIError where removeId != nil && failure.status == 404 {
+                    alreadyRemoved = true
+                }
                 guard isCurrent(api, epoch) else { return }
                 feedback.removeAll { removeId == nil || $0.id == removeId }
-                if removeId == nil || feedbackNotice?.undoId == removeId { feedbackNotice = nil }
+                if let visit {
+                    if readerVisit == visit { readerNotice = nil }
+                } else if removeId == nil || readerNotice?.undoId == removeId {
+                    readerNotice = nil
+                }
             }
             feedbackMutationEpoch += 1
             feedbackStatus = .loaded
             refreshRelated(api: api)
+            if alreadyRemoved {
+                Task { if isCurrent(api, epoch) { await loadFeedback(api: api) } }
+            }
+        } catch is CancellationError {
         } catch {
-            if isCurrent(api, epoch), !(error is CancellationError) { feedbackError = error.localizedDescription }
+            guard isCurrent(api, epoch) else { return }
+            if let visit {
+                guard readerVisit == visit else { return }
+                var notice = readerNotice ?? FeedbackNotice()
+                notice.error = error.localizedDescription
+                readerNotice = notice
+            } else {
+                feedbackError = error.localizedDescription
+            }
         }
     }
 

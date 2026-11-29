@@ -540,7 +540,6 @@ final class AppStore {
             return
         }
         error = nil
-        walk.clearFeedbackNotice()
         detail = Detail(note: note, source: .walk)
         walk.pivot(to: note.id, api: api, keepHistory: false)
     }

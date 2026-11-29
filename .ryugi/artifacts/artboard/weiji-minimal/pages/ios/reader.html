@@ -139,7 +139,7 @@
     }
     if (mode !== "edit") {
       for (const row of root.querySelectorAll(".related-item")) row.insertAdjacentHTML("beforeend", dismiss);
-      root.insertAdjacentHTML("beforeend", undo);
+      if (window.ryugiProps?.showFeedback !== false) root.insertAdjacentHTML("beforeend", undo);
     }
   </script>
 </body>

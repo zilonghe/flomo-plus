@@ -94,9 +94,10 @@
       "y": 260,
       "w": 402,
       "h": 874,
-      "title": "04 随机读 · 同一阅读页 + 换一条",
+      "title": "04 随机读 · 换一条后不显示上次反馈",
       "props": {
-        "mode": "walk"
+        "mode": "walk",
+        "showFeedback": false
       }
     },
     "ios-composer": {
@@ -303,6 +304,26 @@
       "h": 812,
       "title": "06 Web 375px · 设置 → 数据 → 漫步偏好",
       "props": { "mode": "data" }
+    },
+    "web-mobile-walk-settings-error": {
+      "file": "pages/web/mobile.html",
+      "page": "web-minimal",
+      "x": 500,
+      "y": 2220,
+      "w": 375,
+      "h": 812,
+      "title": "07 Web 375px · 恢复失败，规则保留",
+      "props": { "mode": "data", "feedbackState": "error" }
+    },
+    "web-mobile-walk-settings-restored": {
+      "file": "pages/web/mobile.html",
+      "page": "web-minimal",
+      "x": 944,
+      "y": 2220,
+      "w": 375,
+      "h": 812,
+      "title": "08 Web 375px · 他端已恢复，静默清行",
+      "props": { "mode": "data", "feedbackState": "restored" }
     },
     "web-notes": {
       "file": "pages/web/notes.html",

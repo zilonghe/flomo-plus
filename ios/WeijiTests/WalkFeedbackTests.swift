@@ -19,12 +19,20 @@ final class WalkFeedbackTests: XCTestCase {
 
     func testSessionWarmupAndRandomHardRulesWithoutExtraStartupRequest() async throws {
         let session = #"{"user":{"id":"A","name":"A"},"codexAvailable":false,"walkFeedback":[\#(ruleJSON("r1", "note", "a")),\#(ruleJSON("r2", "tag", "工作")),\#(ruleJSON("r3", "book", "旧书"))]}"#
-        let notes = #"{"notes":[{"id":"a","body":"原文","createdAt":"2026-11-29","revision":1,"turns":[]},{"id":"b","body":"条目 #工作/日报","createdAt":"2026-11-29","revision":1,"turns":[]},{"id":"c","body":"摘录","reading":{"bookTitle":" 旧书 "},"createdAt":"2026-11-29","revision":1,"turns":[]},{"id":"d","body":"健康笔记","createdAt":"2026-11-29","revision":1,"turns":[]}],"deleted":[]}"#
+        let a = #"{"id":"a","body":"原文","createdAt":"2026-11-29","revision":1,"turns":[]}"#
+        let b = #"{"id":"b","body":"条目 #工作/日报","createdAt":"2026-11-29","revision":1,"turns":[]}"#
+        let c = #"{"id":"c","body":"摘录","reading":{"bookTitle":" 旧书 "},"createdAt":"2026-11-29","revision":1,"turns":[]}"#
+        let d = #"{"id":"d","body":"健康笔记","createdAt":"2026-11-29","revision":1,"turns":[]}"#
+        let notes = #"{"notes":[\#(a),\#(b),\#(c),\#(d)],"deleted":[]}"#
+        let related = zip(["a", "b", "c"], [a, b, c]).map { id, note in
+            #"{"id":"\#(id)","score":0.5,"relevancePercent":50,"sharedTags":[],"note":\#(note)}"#
+        }.joined(separator: ",")
+        let dRanking = #"{"focus":\#(d),"mode":"lexical","indexed":0,"total":4,"related":[\#(related)]}"#
         let (config, transport) = try StubProtocol.make { request in
             switch request.url?.path {
             case "/api/session": return .init(status: 200, body: session)
             case "/api/notes": return .init(status: 200, body: notes)
-            case "/api/notes/d/related": return .init(status: 200, body: ranking("d", ["a", "b", "c"]))
+            case "/api/notes/d/related": return .init(status: 200, body: dRanking)
             default:
                 XCTFail("Unexpected startup request: \(String(describing: request.url))")
                 return .init(status: 404, body: "{}")
@@ -42,6 +50,7 @@ final class WalkFeedbackTests: XCTestCase {
         app.openRandomRead()
         XCTAssertEqual(app.detail?.id, "d")
         try await wait { !app.walk.loading }
+        XCTAssertEqual(app.walk.result?.focus.id, "d")
         XCTAssertEqual(app.walk.result?.related.map(\.id), [])
     }
 
@@ -112,12 +121,14 @@ final class WalkFeedbackTests: XCTestCase {
         XCTAssertFalse(walk.canWriteFeedback(api: nil))
         walk.bindFeedback(api: api, sessionItems: session.walkFeedback, startMutationEpoch: walk.feedbackMutationEpoch)
         XCTAssertEqual(walk.feedbackStatus, .unloaded)
-        await walk.dismissRelated(relatedItem("a"), focusNoteId: "f", api: api)
+        let visit = UUID()
+        walk.beginReaderVisit(visit)
+        await walk.dismissRelated(relatedItem("a"), focusNoteId: "f", api: api, visit: visit)
         await walk.loadFeedback(api: api)
         XCTAssertEqual(walk.feedbackStatus, .unavailable)
         XCTAssertFalse(walk.canWriteFeedback(api: api))
         await walk.clearFeedback(api: api)
-        await walk.dismissRelated(relatedItem("a"), focusNoteId: "f", api: api)
+        await walk.dismissRelated(relatedItem("a"), focusNoteId: "f", api: api, visit: visit)
         XCTAssertTrue(walk.feedback.isEmpty)
     }
 
@@ -139,7 +150,9 @@ final class WalkFeedbackTests: XCTestCase {
         try await wait { wire.count("GET /api/notes/f/related") == 1 }
         let read = Task { await walk.loadFeedback(api: api) }
         try await wait { wire.count("GET \(path)") == 1 }
-        let write = Task { await walk.dismissRelated(relatedItem("a"), focusNoteId: "f", api: api) }
+        let visit = UUID()
+        walk.beginReaderVisit(visit)
+        let write = Task { await walk.dismissRelated(relatedItem("a"), focusNoteId: "f", api: api, visit: visit) }
         try await wait { wire.count("POST \(path)") == 1 }
         XCTAssertEqual(walk.result?.related.map(\.id), ["b"])
         XCTAssertTrue(walk.feedback.isEmpty)
@@ -207,14 +220,20 @@ final class WalkFeedbackTests: XCTestCase {
             let api = WeijiAPIClient(configuration: config, transport: transport)
             let walk = WalkStore()
             walk.bindFeedback(api: api, sessionItems: [], startMutationEpoch: 0)
-            await walk.dismissRelated(relatedItem("a", tags: ["tag"]), focusNoteId: "f", api: api)
+            let visit = UUID(), otherVisit = UUID()
+            walk.beginReaderVisit(visit)
+            await walk.dismissRelated(relatedItem("a", tags: ["tag"]), focusNoteId: "f", api: api, visit: visit)
             XCTAssertEqual(walk.feedback.map(\.id), ["r1"])
-            XCTAssertEqual(walk.feedbackNotice?.undoId, created ? "r1" : nil)
-            XCTAssertEqual(walk.feedbackNotice?.upgrade?.target, created ? "tag" : nil)
-            await walk.upgradeFeedback(api: api)
+            XCTAssertEqual(walk.feedbackNotice(for: visit)?.undoId, created ? "r1" : nil)
+            XCTAssertEqual(walk.feedbackNotice(for: visit)?.upgrade?.target, created ? "tag" : nil)
+            await walk.upgradeFeedback(api: api, visit: otherVisit)
+            XCTAssertEqual(walk.feedback.map(\.id), ["r1"])
+            await walk.upgradeFeedback(api: api, visit: visit)
             XCTAssertEqual(walk.feedback.map(\.id), [created ? "r2" : "r1"])
-            XCTAssertEqual(walk.feedbackNotice?.undoId, upgradeCreated ? "r2" : nil)
-            await walk.undoFeedback(api: api)
+            XCTAssertEqual(walk.feedbackNotice(for: visit)?.undoId, upgradeCreated ? "r2" : nil)
+            await walk.undoFeedback(api: api, visit: otherVisit)
+            XCTAssertTrue(deletes.withLock { $0.isEmpty })
+            await walk.undoFeedback(api: api, visit: visit)
             XCTAssertEqual(deletes.withLock { $0 }, upgradeCreated ? ["\(path)/r2"] : [])
             XCTAssertEqual(walk.feedback.map(\.id), upgradeCreated ? [] : [created ? "r2" : "r1"])
         }
@@ -225,21 +244,26 @@ final class WalkFeedbackTests: XCTestCase {
         defer { old.close(); fresh.close() }
         let walk = WalkStore()
         walk.bindFeedback(api: old.api, sessionItems: [], startMutationEpoch: 0)
+        let visit = UUID()
+        walk.beginReaderVisit(visit)
         let read = Task { await walk.loadFeedback(api: old.api) }
-        let write = Task { await walk.dismissRelated(relatedItem("a", tags: ["x"]), focusNoteId: "f", api: old.api) }
+        let write = Task { await walk.dismissRelated(relatedItem("a", tags: ["x"]), focusNoteId: "f", api: old.api, visit: visit) }
         try await wait { old.count("GET \(path)") == 1 && old.count("POST \(path)") == 1 }
         walk.reset()
         XCTAssertEqual(walk.feedbackStatus, .unloaded)
         XCTAssertFalse(walk.feedbackWriting)
-        XCTAssertNil(walk.feedbackNotice)
+        XCTAssertNil(walk.feedbackNotice(for: visit))
         let b = try decode(WalkFeedbackItem.self, ruleJSON("b", "note", "b"))
         walk.bindFeedback(api: fresh.api, sessionItems: [b], startMutationEpoch: walk.feedbackMutationEpoch)
+        let newVisit = UUID()
+        walk.beginReaderVisit(newVisit)
         old.reply("POST \(path)", receipt(ruleJSON("r1", "note", "a")))
         old.reply("GET \(path)", #"{"items":[]}"#)
         await read.value
         await write.value
         XCTAssertEqual(walk.feedback, [b])
-        XCTAssertNil(walk.feedbackNotice)
+        XCTAssertNil(walk.feedbackNotice(for: visit))
+        XCTAssertNil(walk.feedbackNotice(for: newVisit))
         XCTAssertFalse(walk.canWriteFeedback(api: old.api))
         XCTAssertTrue(walk.canWriteFeedback(api: fresh.api))
     }
@@ -264,6 +288,105 @@ final class WalkFeedbackTests: XCTestCase {
         await walk.clearFeedback(api: api)
         XCTAssertTrue(walk.feedback.isEmpty)
         XCTAssertEqual(walk.feedbackMutationEpoch, 2)
+    }
+
+    func testLateReaderFailureStaysOutOfTheNextVisit() async throws {
+        let wire = try FeedbackWire()
+        defer { wire.close() }
+        let api = wire.api, walk = WalkStore(), aVisit = UUID(), bVisit = UUID()
+        let post = "POST \(path)"
+        walk.bindFeedback(api: api, sessionItems: [], startMutationEpoch: 0)
+        walk.beginReaderVisit(aVisit)
+        let first = Task { await walk.dismissRelated(relatedItem("x"), focusNoteId: "a", api: api, visit: aVisit) }
+        try await wait { wire.count(post) == 1 }
+        walk.beginReaderVisit(bVisit)
+        walk.endReaderVisit(aVisit)
+        let pivot = walk.pivot(to: "b", api: api)
+        try await wait { wire.count("GET /api/notes/b/related") == 1 }
+        wire.reply("GET /api/notes/b/related", ranking("b", ["x"]))
+        await pivot?.value
+        wire.reply(post, #"{"error":"A 写入失败"}"#, status: 500)
+        await first.value
+        XCTAssertEqual(walk.result?.focus.id, "b")
+        XCTAssertEqual(walk.result?.related.map(\.id), ["x"])
+        XCTAssertNil(walk.feedbackNotice(for: bVisit))
+        XCTAssertNil(walk.feedbackError)
+        XCTAssertTrue(walk.feedback.isEmpty)
+
+        let second = Task { await walk.dismissRelated(relatedItem("x"), focusNoteId: "b", api: api, visit: bVisit) }
+        try await wait { wire.count(post) == 1 }
+        wire.reply(post, #"{"error":"B 的笔记已不存在"}"#, status: 404)
+        await second.value
+        XCTAssertEqual(walk.feedbackNotice(for: bVisit)?.error, "B 的笔记已不存在")
+        XCTAssertNil(walk.feedbackNotice(for: bVisit)?.undoId)
+        XCTAssertNil(walk.feedbackError)
+        XCTAssertTrue(walk.feedbackLoaded, "POST 404 is not the old-server GET 404")
+    }
+
+    func testLateSuccessAfterReopeningSameNoteStillInstallsRuleAndRefreshes() async throws {
+        let wire = try FeedbackWire()
+        defer { wire.close() }
+        let api = wire.api, walk = WalkStore(), firstVisit = UUID(), reopenedVisit = UUID()
+        let post = "POST \(path)", rankingPath = "GET /api/notes/a/related"
+        walk.bindFeedback(api: api, sessionItems: [], startMutationEpoch: 0)
+        walk.beginReaderVisit(firstVisit)
+        let pivot = walk.pivot(to: "a", api: api)
+        try await wait { wire.count(rankingPath) == 1 }
+        wire.reply(rankingPath, ranking("a", ["x", "y"]))
+        await pivot?.value
+        let write = Task { await walk.dismissRelated(relatedItem("x", tags: ["工作"]), focusNoteId: "a", api: api, visit: firstVisit) }
+        try await wait { wire.count(post) == 1 }
+        walk.endReaderVisit(firstVisit)
+        XCTAssertTrue(walk.feedbackWriting, "closing the reader did not cancel the write")
+        walk.beginReaderVisit(reopenedVisit)
+        walk.pivot(to: "a", api: api)
+        wire.reply(post, receipt(ruleJSON("r1", "note", "x")))
+        await write.value
+        XCTAssertEqual(walk.feedback.map(\.id), ["r1"])
+        XCTAssertEqual(walk.feedbackMutationEpoch, 1)
+        XCTAssertNil(walk.feedbackNotice(for: firstVisit))
+        XCTAssertNil(walk.feedbackNotice(for: reopenedVisit), "old receipt has no undo or upgrade on the same note reopened")
+        try await wait { wire.count(rankingPath) == 1 }
+        wire.reply(rankingPath, ranking("a", ["y", "z"]))
+        try await wait { !walk.loading }
+        XCTAssertEqual(walk.result?.related.map(\.id), ["y", "z"])
+    }
+
+    func testRemove404DropsStaleRuleAndReconcilesWithoutAnOlderReadRollingItBack() async throws {
+        let wire = try FeedbackWire()
+        defer { wire.close() }
+        let api = wire.api, walk = WalkStore()
+        let aJSON = ruleJSON("r1", "note", "a"), bJSON = ruleJSON("r2", "tag", "b"), cJSON = ruleJSON("r3", "tag", "c")
+        let a = try decode(WalkFeedbackItem.self, aJSON), b = try decode(WalkFeedbackItem.self, bJSON)
+        let get = "GET \(path)", delete = "DELETE \(path)/\(a.id)", rankingPath = "GET /api/notes/f/related"
+        walk.bindFeedback(api: api, sessionItems: [a, b], startMutationEpoch: 0)
+        let pivot = walk.pivot(to: "f", api: api)
+        try await wait { wire.count(rankingPath) == 1 }
+        wire.reply(rankingPath, ranking("f", ["b"]))
+        await pivot?.value
+        let oldRead = Task { await walk.loadFeedback(api: api) }
+        try await wait { wire.count(get) == 1 }
+        let remove = Task { await walk.removeFeedback(a.id, api: api) }
+        try await wait { wire.count(delete) == 1 }
+        wire.reply(delete, #"{"error":"找不到这条漫步偏好。"}"#, status: 404)
+        await remove.value
+        XCTAssertEqual(walk.feedback, [b], "stale rule is gone before reconciliation responds")
+        XCTAssertEqual(walk.feedbackMutationEpoch, 1)
+        XCTAssertTrue(walk.feedbackLoaded)
+        XCTAssertNil(walk.feedbackError)
+        let index = NoteIndex([Note(id: "a", body: "a", createdAt: "2026-11-29", revision: 1)])
+        XCTAssertEqual(walk.randomNote(in: index)?.id, "a")
+        try await wait { wire.count(get) == 2 && wire.count(rankingPath) == 1 }
+        wire.reply(rankingPath, ranking("f", ["a", "b"]))
+        try await wait { !walk.loading }
+        XCTAssertEqual(walk.result?.related.map(\.id), ["a", "b"])
+
+        wire.reply(get, #"{"items":[\#(bJSON),\#(cJSON)]}"#, index: 1)
+        try await wait { walk.feedback.map(\.id) == ["r2", "r3"] }
+        wire.reply(get, #"{"items":[\#(aJSON),\#(bJSON)]}"#)
+        await oldRead.value
+        XCTAssertEqual(walk.feedback.map(\.id), ["r2", "r3"])
+        XCTAssertEqual(walk.randomNote(in: index)?.id, "a")
     }
 
     private func wait(_ ready: () -> Bool) async throws {

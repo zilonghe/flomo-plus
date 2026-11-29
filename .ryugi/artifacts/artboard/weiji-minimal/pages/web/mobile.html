@@ -74,15 +74,17 @@
         </main>
         <aside class="walk-undo"><span role="status">已减少此类联想</span><button>屏蔽 #设计</button><button>撤销</button></aside>`;
     } else if (mode === 'data') {
+      const feedbackState = window.ryugiProps?.feedbackState;
+      const restored = feedbackState === 'restored';
       shell.innerHTML = `
         <header class="mob-top"><button class="walk-dismiss">← 返回</button><strong>数据</strong><button class="walk-dismiss" aria-label="关闭设置">×</button></header>
         <main class="mob-body">
           <button class="walk-dismiss" style="align-self:start">导入笔记</button>
           <button class="walk-dismiss" style="align-self:start">语义索引</button>
           <section class="walk-mobile-settings" aria-label="漫步偏好">
-            <h3 class="related-heading">漫步偏好 · 1</h3>
-            <div class="walk-mobile-row"><span>#设计/极简</span><button class="walk-dismiss">恢复</button></div>
-            <button class="walk-dismiss">清空全部</button>
+            <h3 class="related-heading">漫步偏好 · ${restored ? 0 : 1}</h3>
+            ${feedbackState === 'error' ? '<p class="walk-settings-error" role="status">服务暂时无法响应，请稍后重试。</p>' : ''}
+            ${restored ? '' : '<div class="walk-mobile-row"><span>#设计/极简</span><button class="walk-dismiss">恢复</button></div><button class="walk-dismiss">清空全部</button>'}
           </section>
         </main>`;
     }

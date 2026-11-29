@@ -264,6 +264,7 @@ async function webFixture(t, options = {}) {
       if (req.url.startsWith(feedback) && req.method !== 'GET') fixtureState.writes.push({ method: req.method, url: req.url, body, account });
       let response = fixtureState.old && req.url === feedback ? Response.json({ error: '此操作不可用' }, { status: 404 })
         : fixtureState.writeError && key === 'POST ' + feedback ? Response.json({ error: fixtureState.writeError }, { status: 400 })
+        : fixtureState.deleteError && key.startsWith('DELETE ' + feedback) ? Response.json({ error: fixtureState.deleteError }, { status: 500 })
         : await api(req.url, body, { account, method: req.method, headers });
       if (req.url === '/api/session' && !fixtureState.sessionField) {
         const { walkFeedback, ...rest } = await response.json();
@@ -611,6 +612,96 @@ test('walk_feedback_web_receipts_keep_their_reader_visit', { timeout: 30_000 }, 
   await showNotice(page, '已减少此类联想');
   await page.xclick(`#reader-related-list [data-open-note="${c.id}"]`);
   assert.equal(await page.has(bar), false, 'even a displayed undo no longer belongs to the next focus');
+});
+
+test('walk_feedback_web_settings_restore_when_another_device_already_deleted', { timeout: 30_000 }, async t => {
+  const web = await webFixture(t, { notes: [a] });
+  const { item: rule } = await json(web.api(feedback, { kind: 'note', target: a.id }));
+  const page = await chromium(t, web.url, { width: 375, height: 812, touch: true, ignoreAbort: true });
+  const path = `${feedback}/${rule.id}`, restore = `[data-feedback-id="${rule.id}"]`;
+  const status = '#walk-feedback-section #walk-feedback-status';
+  await settings(page);
+  await until(() => page.evaluate('window.feedbackReads === 1'), 'initial settings read');
+  assert.equal(await page.evaluate(ruleCount), 1);
+
+  const showFailure = async message => {
+    await until(() => page.evaluate(`document.querySelector('${status}').textContent.includes(${JSON.stringify(message)})`), message);
+    const visual = await page.evaluate(`(() => {
+      const n = document.querySelector('${status}'), r = n.getBoundingClientRect(), dialog = n.closest('#settings-dialog');
+      const lum = color => color.match(/[\\d.]+/g).slice(0,3).map(x => x/255).map(x => x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4).reduce((a,x,i)=>a+x*[.2126,.7152,.0722][i],0);
+      const fg = lum(getComputedStyle(n).color), bg = lum(getComputedStyle(dialog).backgroundColor);
+      return {
+        visible: Boolean(!n.hidden && n.closest('[role="status"]') && dialog.matches(':modal')
+          && n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))),
+        contrast: (Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05),
+      };
+    })()`);
+    assert.equal(visual.visible, true, 'write failure is visible inside the modal top layer');
+    assert.ok(visual.contrast >= 7, `write failure contrast ${visual.contrast}`);
+    assert.equal(await page.has('#toast'), false);
+    assert.equal(await page.evaluate(ruleCount), 1, 'failed write did not remove the local rule');
+    assert.deepEqual((await json(web.api(feedback))).items.map(item => item.id), [rule.id]);
+  };
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  web.state.deleteError = '恢复失败，请稍后重试。';
+  await page.xclick(restore, true);
+  await showFailure(web.state.deleteError);
+  web.state.deleteError = '';
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  await page.send('Network.enable');
+  await page.send('Network.setBlockedURLs', { urls: [new URL(path, web.url).href] });
+  await page.xclick(restore, true);
+  await showFailure('网络连接失败');
+  await page.send('Network.setBlockedURLs', { urls: [] });
+
+  await closeSettings(page);
+  await page.go('open-random-walk');
+  assert.equal(await page.has('#note-dialog[open]'), false, 'the only note is still suppressed');
+  await settings(page);
+  await until(() => page.evaluate('window.feedbackReads === 2'), 'reopened settings read before other-device delete');
+  await json(web.api(path, undefined, { method: 'DELETE' }));
+  const staleDelete = web.hold('DELETE', path, response => { assert.equal(response.status, 404); return response; });
+  const reconciliation = web.hold('GET', feedback);
+  t.after(() => { staleDelete.release(); reconciliation.release(); });
+  await page.xclick(restore, true);
+  await staleDelete.started;
+  staleDelete.release();
+  await reconciliation.started;
+  assert.equal(await page.evaluate(ruleCount), 0, 'stale rule disappears without waiting for GET');
+  assert.match(await page.evaluate("document.querySelector('#walk-feedback-heading').textContent"), / · 0$/);
+  assert.equal(await page.has(status), false);
+  assert.equal(await page.has('[data-action="clear-walk-feedback"]'), false);
+  await closeSettings(page);
+  await page.go('open-random-walk');
+  await page.show('#note-dialog[open]');
+  assert.equal(await current(page), a.id, 'the only note can be read before reconciliation completes');
+  reconciliation.release();
+  await until(() => page.evaluate('window.feedbackReads === 3'), 'reconciled settings reached the browser');
+});
+
+test('walk_feedback_web_undo_when_another_device_already_deleted', { timeout: 30_000 }, async t => {
+  const web = await webFixture(t, { notes: [focus, a] });
+  const page = await chromium(t, web.url, { width: 375, height: 812, touch: true });
+  await openNote(page, focus.id);
+  await page.xclick(dismiss(a.id), true);
+  await showNotice(page, '已减少此类联想');
+  const { items: [rule] } = await json(web.api(feedback));
+  const path = `${feedback}/${rule.id}`;
+  await json(web.api(path, undefined, { method: 'DELETE' }));
+  const staleDelete = web.hold('DELETE', path, response => { assert.equal(response.status, 404); return response; });
+  const reconciliation = web.hold('GET', feedback);
+  t.after(() => { staleDelete.release(); reconciliation.release(); });
+  const before = web.state.relatedGets;
+  await page.xclick(`${bar} [data-action="undo-walk-feedback"]`, true);
+  await staleDelete.started;
+  staleDelete.release();
+  await reconciliation.started;
+  await until(async () => !await page.has(bar), 'stale undo bar clears');
+  await page.show(dismiss(a.id));
+  assert.ok(web.state.relatedGets > before, 'already-removed rule still invalidates the reader ranking');
+  assert.equal(await page.evaluate(ruleCount), 0);
+  assert.equal(await current(page), focus.id);
+  reconciliation.release();
 });
 
 test('walk_feedback_web_settings_and_a11y', { timeout: 30_000 }, async t => {

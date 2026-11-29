@@ -245,7 +245,7 @@ function updateProfile() {
 }
 
 let accountLifecycle = new AbortController();
-const walkFeedback = { status: 'unloaded', items: [], readEpoch: 0, mutationEpoch: 0, writing: false, notice: null, pendingNote: null };
+const walkFeedback = { status: 'unloaded', items: [], readEpoch: 0, mutationEpoch: 0, writing: false, notice: null, pendingNote: null, settingsError: null };
 let pendingProfileSave = null;
 let failedProfileSave = null;
 let pendingStyleSave = null;
@@ -254,7 +254,7 @@ function resetAccount() {
   state.syncEpoch++;
   accountLifecycle.abort();
   accountLifecycle = new AbortController();
-  Object.assign(walkFeedback, { status: 'unloaded', items: [], writing: false, notice: null, pendingNote: null });
+  Object.assign(walkFeedback, { status: 'unloaded', items: [], writing: false, notice: null, pendingNote: null, settingsError: null });
   walkFeedback.mutationEpoch++;
   reader.relatedEpoch++;
   renderWalkFeedback();
@@ -2313,10 +2313,11 @@ function renderWalkNotice() {
 }
 
 function renderWalkFeedback() {
-  const { status, items, writing } = walkFeedback;
+  const { status, items, writing, settingsError } = walkFeedback;
   const canWrite = canWriteWalkFeedback() && !writing;
   $('walk-feedback-heading').textContent = status === 'loaded' ? `漫步偏好 · ${items.length}` : '漫步偏好';
-  setError('walk-feedback-status', !navigator.onLine ? '离线' : status === 'unavailable' ? '当前服务不支持漫步偏好。' : '');
+  $('walk-feedback-status').classList.toggle('inline-error', Boolean(settingsError));
+  setError('walk-feedback-status', settingsError ?? (!navigator.onLine ? '离线' : status === 'unavailable' ? '当前服务不支持漫步偏好。' : ''));
   const list = $('walk-feedback-list');
   const focused = list.contains(document.activeElement) ? document.activeElement.dataset.feedbackId : null;
   list.replaceChildren(...items.map(item => {
@@ -2357,6 +2358,7 @@ function installWalkFeedback(items) {
 }
 
 async function loadWalkFeedback() {
+  walkFeedback.settingsError = null;
   renderWalkFeedback();
   if (!state.user || !navigator.onLine) return;
   const signal = accountLifecycle.signal;
@@ -2372,9 +2374,9 @@ async function loadWalkFeedback() {
     if (!current() || error.name === 'AbortError') return;
     if (error.status === 404) {
       walkFeedback.status = 'unavailable';
-      renderWalkFeedback();
       if ($('note-dialog').open) renderReaderRelated();
-    } else setError('walk-feedback-status', error.message);
+    } else walkFeedback.settingsError ??= error.message;
+    renderWalkFeedback();
   }
 }
 
@@ -2384,6 +2386,7 @@ async function mutateWalkFeedback({ body, removeId, clear = false, upgrade = nul
   const signal = accountLifecycle.signal;
   const current = () => !signal.aborted && epoch === state.syncEpoch;
   walkFeedback.writing = true;
+  if (!fromReader) walkFeedback.settingsError = null;
   const optimistic = body?.kind === 'note';
   const previousNotice = walkFeedback.notice;
   const visit = reader.visit;
@@ -2394,8 +2397,13 @@ async function mutateWalkFeedback({ body, removeId, clear = false, upgrade = nul
   }
   renderWalkFeedback();
   try {
+    let alreadyRemoved = false;
     const result = await request(removeId ? `${walkFeedbackPath}/${encodeURIComponent(removeId)}` : walkFeedbackPath,
-      body, signal, body ? 'POST' : 'DELETE');
+      body, signal, body ? 'POST' : 'DELETE').catch(error => {
+      if (body || !removeId || error.status !== 404) throw error;
+      alreadyRemoved = true;
+      return {};
+    });
     if (!current()) return;
     walkFeedback.mutationEpoch++;
     walkFeedback.pendingNote = null;
@@ -2409,12 +2417,13 @@ async function mutateWalkFeedback({ body, removeId, clear = false, upgrade = nul
             upgrade: result.created ? suggestion : null, focusNoteId: body.focusNoteId };
     }
     refreshWalkRelated();
+    if (alreadyRemoved) void loadWalkFeedback();
   } catch (error) {
     if (!current() || error.name === 'AbortError') return;
     walkFeedback.pendingNote = null;
     if (optimistic && $('note-dialog').open) renderReaderRelated();
     if (sameReader()) walkFeedback.notice = { ...previousNotice, text: error.message };
-    else if (!fromReader) notify(error.message);
+    else if (!fromReader) walkFeedback.settingsError = error.message;
   } finally {
     if (current()) {
       walkFeedback.writing = false;

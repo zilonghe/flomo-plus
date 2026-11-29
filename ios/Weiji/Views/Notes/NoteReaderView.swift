@@ -28,6 +28,7 @@ struct NoteReaderView: View {
     let source: DetailSource
 
     @State private var displayedNote: Note
+    @State private var readerVisit = UUID()
     @State private var backStack = NoteReaderStack()
     private var isRandomMode: Bool { source == .walk }
     @ScaledMetric(relativeTo: .body) private var readerFontSize: CGFloat = 20
@@ -57,6 +58,7 @@ struct NoteReaderView: View {
     }
 
     var body: some View {
+        let visit = readerVisit
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text(NoteDateFormatter.fullDisplay(from: current.createdAt))
@@ -121,6 +123,8 @@ struct NoteReaderView: View {
         .confirmationDialog("放弃尚未保存的修改？", isPresented: $confirmingDiscard, titleVisibility: .visible) {
             Button("放弃修改", role: .destructive, action: discardEdit)
         }
+        .onAppear { store.walk.beginReaderVisit(visit) }
+        .onDisappear { store.walk.endReaderVisit(visit) }
         .task(id: displayedNote.id) {
             if let api = store.api { store.walk.pivot(to: displayedNote.id, api: api, keepHistory: false) }
         }
@@ -150,6 +154,7 @@ struct NoteReaderView: View {
     @ViewBuilder
     private var relatedNotes: some View {
         if let result = store.walk.result, result.focus.id == displayedNote.id, !result.related.isEmpty {
+            let visit = readerVisit, focus = result.focus.id
             VStack(alignment: .leading, spacing: 12) {
                 Rectangle().fill(Theme.hairline).frame(height: 1)
                 Text("相关笔记").font(.footnote).tracking(0.5).foregroundStyle(Theme.ink2)
@@ -170,8 +175,7 @@ struct NoteReaderView: View {
                         if store.walk.feedbackLoaded, !store.isOffline, let api = store.api {
                             Button {
                                 shuffleMessage = nil
-                                let focus = displayedNote.id
-                                Task { await store.walk.dismissRelated(item, focusNoteId: focus, api: api) }
+                                Task { await store.walk.dismissRelated(item, focusNoteId: focus, api: api, visit: visit) }
                             } label: {
                                 Image(systemName: "xmark").font(.footnote).foregroundStyle(Theme.ink2).minTouchTarget()
                             }
@@ -188,19 +192,19 @@ struct NoteReaderView: View {
 
     @ViewBuilder
     private var walkUndoBar: some View {
-        let notice = store.walk.feedbackNotice
-        let here = notice?.focusNoteId == displayedNote.id
-        if let text = shuffleMessage ?? (here ? (store.walk.feedbackError ?? notice?.text) : store.walk.feedbackError) {
+        let visit = readerVisit
+        let notice = store.walk.feedbackNotice(for: visit)
+        if let text = shuffleMessage ?? notice?.error ?? notice?.text {
             let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
                 Text(text).font(.footnote).fixedSize(horizontal: false, vertical: true)
-                if shuffleMessage == nil, here, notice?.undoId != nil, let api = store.api, store.walk.feedbackLoaded, !store.isOffline {
+                if shuffleMessage == nil, notice?.undoId != nil, let api = store.api, store.walk.feedbackLoaded, !store.isOffline {
                     if let upgrade = notice?.upgrade {
-                        Button { Task { await store.walk.upgradeFeedback(api: api) } } label: {
+                        Button { Task { await store.walk.upgradeFeedback(api: api, visit: visit) } } label: {
                             Text("屏蔽 \(upgrade.display)").underline().minTouchTarget()
                         }
                     }
-                    Button { Task { await store.walk.undoFeedback(api: api) } } label: {
+                    Button { Task { await store.walk.undoFeedback(api: api, visit: visit) } } label: {
                         Text("撤销").underline().minTouchTarget()
                     }
                 }
@@ -217,9 +221,12 @@ struct NoteReaderView: View {
     }
 
     private func navigate(to note: Note, push: Bool = true) {
-        shuffleMessage = nil;
+        shuffleMessage = nil
         if push { backStack.push(displayedNote.id) }
+        let visit = UUID()
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            readerVisit = visit
+            store.walk.beginReaderVisit(visit)
             displayedNote = note
             error = nil
         }
