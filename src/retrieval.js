@@ -164,13 +164,14 @@ export function lexicalFallbackSearch(query, allNotes, opts) {
 }
 
 export function escapeContextTags(text) {
-  return text.replace(/<(\/?(?:当前笔记|长期个人画像|相关历史笔记|画像生成任务|洞察笔记资料|洞察视角任务|写作风格资料|写作风格提炼任务))>/g, '‹$1›');
+  return text.replace(/<(\/?(?:当前笔记|长期个人画像|用户引用笔记|相关历史笔记|画像生成任务|洞察笔记资料|洞察视角任务|写作风格资料|写作风格提炼任务))>/g, '‹$1›');
 }
 
-export function buildNoteContextBlock(entries, { maxTotalChars = 12000, pinBudget = maxTotalChars, pinnedMaxChars = 2000, retrievedMaxChars = 1000 } = {}) {
+export function buildNoteContextBlock(entries, { maxTotalChars = 12000, pinBudget = maxTotalChars, pinnedMaxChars = 2000, retrievedMaxChars = 1000, citationMaxChars = 2000, startIndex = 1, maxItems = 20, seen = null } = {}) {
+  if (maxItems <= 0 || maxTotalChars <= 0) return { text: '', citations: [] };
   const lines = [];
   const citations = [];
-  const seen = new Set();
+  seen ??= new Set();
   let remaining = maxTotalChars;
   let remainingPinned = entries.filter(entry => entry.pinned).length;
   for (const entry of entries) {
@@ -182,7 +183,7 @@ export function buildNoteContextBlock(entries, { maxTotalChars = 12000, pinBudge
     const note = entry.note ?? entry;
     const { id, body, createdAt, reading } = note;
     if (!body?.trim() || (id && seen.has(id))) continue;
-    const ref = 'N' + (lines.length + 1);
+    const ref = 'N' + (startIndex + lines.length);
     const date = createdAt?.slice(0, 10) ?? '';
     const bookTitle = reading?.bookTitle;
     const label = '[' + ref + '] (' + (date ? date + ' | ' : '');
@@ -201,9 +202,9 @@ export function buildNoteContextBlock(entries, { maxTotalChars = 12000, pinBudge
     if (entry.pinned) pinBudget -= used;
     if (id) {
       seen.add(id);
-      citations.push({ ref, noteId: id, createdAt, excerpt, ...(bookTitle ? { bookTitle } : {}) });
+      citations.push({ ref, noteId: id, createdAt, excerpt: excerpt.slice(0, citationMaxChars), ...(bookTitle ? { bookTitle } : {}) });
     }
-    if (lines.length >= 20) break;
+    if (lines.length >= maxItems) break;
   }
   return { text: lines.join('\n\n'), citations };
 }
@@ -215,25 +216,50 @@ export function extractCitedRefs(replyText, citations) {
 
 export function packNoteContext({ currentNote = '', profileText = '', pinnedNotes = [], retrievedNotes = [], maxChars = 12000 }) {
   profileText = profileText.trim();
-  const current = currentNote.trim() ? ['<当前笔记>\n', '\n</当前笔记>'] : null;
-  const profile = profileText ? ['<长期个人画像>\n', '\n</长期个人画像>'] : null;
-  const entries = [...pinnedNotes.map(note => ({ note, pinned: true })), ...retrievedNotes];
-  const wrapper = (tags, body) => tags && body ? tags[0] + body + tags[1] : '';
-  const wrapperSize = tags => tags ? tags[0].length + tags[1].length + 2 : 0;
-  const noteTags = entries.length ? ['<相关历史笔记>\n', '\n</相关历史笔记>'] : null;
-  const budget = Math.max(0, maxChars - wrapperSize(current) - wrapperSize(profile) - wrapperSize(noteTags));
-  // Keep room for each explicit source before allocating the rest to retrieved notes.
-  const currentBody = currentNote.trim().slice(0, entries.length || profile ? Math.min(6000, Math.floor(budget * 0.5)) : budget);
-  const available = budget - currentBody.length;
-  const recallReserve = retrievedNotes.length ? Math.min(2400, Math.floor(available * 0.25)) : 0;
-  const pinBudget = available - recallReserve - Math.min(profileText.length, 2400);
-  const pins = buildNoteContextBlock(entries.slice(0, pinnedNotes.length), { maxTotalChars: available, pinBudget });
-  const profileBody = profileText.slice(0, Math.max(0, available - pins.text.length - (pins.text ? 2 : 0) - recallReserve));
-  const notes = buildNoteContextBlock(entries, { maxTotalChars: available - profileBody.length, pinBudget });
-  return {
-    text: [wrapper(current, escapeContextTags(currentBody)), wrapper(profile, escapeContextTags(profileBody)), wrapper(noteTags, notes.text)].filter(Boolean).join('\n\n'),
-    citations: notes.citations,
+  const [focus, profile, pins, recall] = ['当前笔记', '长期个人画像', '用户引用笔记', '相关历史笔记'];
+  const wrap = (tag, body) => `<${tag}>\n${body}\n</${tag}>`;
+  const overhead = tag => wrap(tag, '').length + 2;
+  const blocks = new Map();
+  const citations = [];
+  const seen = new Set();
+  let remaining = maxChars;
+  let usedItems = 0;
+  const bodyBudget = tag => Math.max(0, remaining - overhead(tag) + (blocks.size ? 0 : 2));
+  const add = (tag, body) => {
+    if (!body) return;
+    const block = wrap(tag, body);
+    remaining -= block.length + (blocks.size ? 2 : 0);
+    blocks.set(tag, block);
   };
+  const addNotes = (tag, entries, options) => {
+    const result = buildNoteContextBlock(entries.filter(entry => (entry.note ?? entry).id), {
+      seen, startIndex: usedItems + 1, maxItems: 20 - usedItems, maxTotalChars: bodyBudget(tag), ...options,
+    });
+    if (result.text) {
+      add(tag, result.text);
+      usedItems += result.citations.length;
+      citations.push(...result.citations);
+    }
+  };
+
+  if (typeof currentNote === 'string') {
+    const available = bodyBudget(focus);
+    const hasOtherBlocks = profileText || pinnedNotes.length || retrievedNotes.length;
+    const cap = hasOtherBlocks ? Math.min(6000, Math.floor(available * 0.5)) : available;
+    add(focus, escapeContextTags(currentNote.trim().slice(0, cap)));
+  } else if (currentNote) {
+    addNotes(focus, [{ note: currentNote, pinned: true }], { maxItems: 1, pinnedMaxChars: 6000 });
+  }
+
+  const recallOverhead = retrievedNotes.length ? overhead(recall) : 0;
+  const available = Math.max(0, bodyBudget(pins) - recallOverhead - (profileText ? overhead(profile) : 0));
+  const recallReserve = retrievedNotes.length ? Math.min(2400, Math.floor(available * 0.25)) : 0;
+  const profileReserve = Math.min(profileText.length, 2400);
+  const pinBudget = Math.max(0, available - recallReserve - profileReserve);
+  addNotes(pins, pinnedNotes.map(note => ({ note, pinned: true })), { maxTotalChars: pinBudget, pinBudget });
+  add(profile, escapeContextTags(profileText.slice(0, Math.max(0, bodyBudget(profile) - recallReserve - recallOverhead))));
+  addNotes(recall, retrievedNotes);
+  return { text: [focus, profile, pins, recall].map(tag => blocks.get(tag)).filter(Boolean).join('\n\n'), citations };
 }
 
 export function packRelayNoteContext(options) {

@@ -318,10 +318,11 @@ test('Chat falls back to the source only when referencedNoteIds is omitted', asy
   assert.equal(gateway.calls.length, 3);
   const messages = gateway.calls.map(({ body }) => body.messages.map(message => message.content).join('\n'));
   for (const context of messages.slice(0, 2)) {
-    assert.match(context, /<相关历史笔记>/);
+    assert.match(context, /<当前笔记>\n\[N1\][\s\S]*?<\/当前笔记>/);
     assert.ok(context.includes(sourceBody));
+    assert.doesNotMatch(context, /<(?:用户引用笔记|相关历史笔记)>/);
   }
-  assert.doesNotMatch(messages[2], /<相关历史笔记>/);
+  assert.doesNotMatch(messages[2], /<(?:当前笔记|用户引用笔记|相关历史笔记)>/);
   assert.ok(!messages[2].includes(sourceBody));
 });
 

@@ -24,6 +24,14 @@ final class AppStore {
     enum PendingChatSwitch {
         case note(Note), walk(RelatedNotes), report(InsightReport), session(String), new
         case viewReport(InsightReport), runReport(InsightsStore.ReportRecipe, AIOptions)
+
+        var focusNoteId: String? {
+            switch self {
+            case .note(let note): return note.id
+            case .walk(let walk): return walk.focus.id
+            default: return nil
+            }
+        }
     }
 
     struct Detail: Identifiable, Hashable {
@@ -477,7 +485,7 @@ final class AppStore {
         let validIds = Set(updated.byId.keys)
         walk.syncValidIds(validIds)
         chat.syncValidIds(validIds)
-        if case .note(let pending) = pendingChatSwitch, !validIds.contains(pending.id) {
+        if let id = pendingChatSwitch?.focusNoteId, !validIds.contains(id) {
             pendingChatSwitch = nil
         }
         if refresh == refreshGeneration { notesETag = etag }
@@ -543,6 +551,8 @@ final class AppStore {
     func performReaderPrimaryAction(for note: Note, source: DetailSource) {
         if source == .ai {
             chat.togglePin(note.id)
+        } else if source == .walk, let result = walk.result, result.focus.id == note.id {
+            askAbout(result)
         } else {
             askAbout(note)
         }
@@ -660,25 +670,25 @@ final class AppStore {
     }
 
     private func requestChatSwitch(_ target: PendingChatSwitch) {
-        if case .note(let note) = target {
-            guard chat.canReference(note.id) else { return }
-        }
+        if let id = target.focusNoteId, !chat.canReference(id) { return }
         if chat.sending { pendingChatSwitch = target }
         else { switchChat(to: target) }
     }
 
     private func switchChat(to target: PendingChatSwitch) {
+        if let id = target.focusNoteId, !chat.canReference(id) { return }
         if case .runReport = target, insights.running { return }
         reportRoute = nil
         chatRouteVersion += 1
         switch target {
         case .note(let note):
-            guard chat.canReference(note.id) else { return }
             detail = nil
             chat.start(source: note.id)
             if let api { chat.loadSource(note.id, api: api) }
         case .walk(let walk):
-            chat.start(pins: [walk.focus.id] + walk.related.map(\.id))
+            detail = nil
+            chat.start(source: walk.focus.id, pins: walk.related.prefix(3).map(\.id))
+            if let api { chat.loadSource(walk.focus.id, api: api) }
         case .report(let report):
             chat.start(pins: report.citations?.map(\.noteId) ?? [], insight: report)
         case .session(let id):

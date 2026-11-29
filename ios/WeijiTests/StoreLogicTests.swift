@@ -427,6 +427,12 @@ final class StoreLogicTests: XCTestCase {
         XCTAssertEqual(store.chat.draft, "新会话草稿")
         store.askAbout(walk)
         XCTAssertEqual(store.chat.draft, "漫步草稿")
+        let focus = Note(id: walk.focus.id, body: walk.focus.body, createdAt: walk.focus.createdAt, revision: 1)
+        store.performReaderPrimaryAction(for: focus, source: .notes)
+        XCTAssertEqual(store.chat.draft, "漫步草稿")
+        store.chat.draft = "同源阅读草稿"
+        store.askAbout(walk)
+        XCTAssertEqual(store.chat.draft, "同源阅读草稿")
         store.chat.draft = "  \n"
         store.askAbout(note)
         XCTAssertEqual(store.chat.draft, "")
@@ -567,6 +573,8 @@ final class StoreLogicTests: XCTestCase {
             ("walk", .notes, false, { store.askAbout(walk) }, {
                 XCTAssertEqual(store.tab, .ai)
                 XCTAssertEqual(store.chat.pins, [note.id])
+                XCTAssertEqual(store.chat.sourceNoteId, note.id)
+                XCTAssertEqual(store.chat.session?.id, "reader-session")
             }),
             ("report", .notes, false, { store.askAbout(report) }, {
                 XCTAssertEqual(store.tab, .ai)
@@ -621,7 +629,138 @@ final class StoreLogicTests: XCTestCase {
         }
     }
 
+    func testRandomReaderPrimaryActionSendsVisiblePinsAndResumesSourceSession() async throws {
+        let relatedIds = (1...4).map { "related-\($0)" }
+        let expectedPins = ["note"] + Array(relatedIds.prefix(3))
+        let noteJSON: @Sendable (String) -> String = { id in
+            #"{"id":"\#(id)","body":"正文","createdAt":"2026-11-25","turns":[],"revision":1}"#
+        }
+        let notes = (["note", "waiting", "stale"] + relatedIds).map(noteJSON).joined(separator: ",")
+        let related = relatedIds.map { id in
+            #"{"id":"\#(id)","score":0.5,"relevancePercent":50,"sharedTags":[],"note":\#(noteJSON(id))}"#
+        }.joined(separator: ",")
+        let sent = OSAllocatedUnfairLock(initialState: [String]())
+        let sourceLookups = OSAllocatedUnfairLock(initialState: [String]())
+        let (config, transport) = try StubProtocol.make { request in
+            switch request.url?.path {
+            case "/api/session": return .init(status: 200, body: sessionFixture)
+            case "/api/notes": return .init(status: 200, body: #"{"notes":[\#(notes)],"deleted":[]}"#)
+            case let path? where path.hasSuffix("/related"):
+                let id = String(path.split(separator: "/")[2])
+                return .init(status: 200, body: #"{"focus":\#(noteJSON(id)),"mode":"lexical","indexed":0,"total":7,"related":[\#(related)]}"#)
+            case "/api/ai/sessions":
+                let query = request.url?.query ?? ""
+                sourceLookups.withLock { $0.append(query) }
+                let restore = query == "sourceNoteId=note" && sent.withLock { $0.contains("新建") }
+                return .init(status: 200, body: restore ? sourceSessionFixture : #"{"session":null}"#)
+            case "/api/ai/chat":
+                let body = jsonBody(request)
+                let message = body?["message"] as? String ?? ""
+                sent.withLock { $0.append(message) }
+                let source: String
+                switch message {
+                case "待加载": source = "waiting"
+                case "旧结果": source = "stale"
+                case "新建", "续聊": source = "note"
+                default: return .init(status: 500, body: "{}")
+                }
+                XCTAssertEqual(request.httpMethod, "POST")
+                XCTAssertEqual(body?["sourceNoteId"] as? String, source)
+                XCTAssertEqual(body?["referencedNoteIds"] as? [String], source == "note" ? expectedPins : [source])
+                if message == "续聊" {
+                    XCTAssertEqual(body?["sessionId"] as? String, "s1")
+                    XCTAssertEqual(body?["expectedVersion"] as? Int, 1)
+                } else {
+                    XCTAssertNil(body?["sessionId"])
+                    XCTAssertNil(body?["expectedVersion"])
+                }
+                let response = sourceSessionFixture.replacingOccurrences(of: #""sourceNoteId":"note""#, with: #""sourceNoteId":"\#(source)""#)
+                return .init(status: 200, body: "event: done\ndata: \(response)\n\n", headers: ["Content-Type": "text/event-stream"])
+            default: return .init(status: 404, body: "{}")
+            }
+        }
+        defer { transport.invalidateAndCancel(); StubProtocol.remove(config) }
+        let store = AppStore(initial: config, temporary: true, reset: true, makeTransport: StubProtocol.transport)
+        store.start()
+        try await waitUntil("同步漫步笔记") { !store.syncing && store.notesById.count == 7 }
+        let api = try XCTUnwrap(store.api)
+        func primary() throws {
+            let detail = try XCTUnwrap(store.detail)
+            XCTAssertEqual(detail.source, .walk)
+            store.performReaderPrimaryAction(for: detail.note, source: detail.source)
+        }
+        func send(_ message: String) async throws {
+            store.chat.draft = message
+            store.chat.send(api: api, options: .init(), profile: store.insights)
+            try await waitUntil("\(message) 发送完成") { !store.chat.sending }
+            XCTAssertNil(store.chat.error)
+            XCTAssertEqual(store.chat.session?.id, "s1")
+        }
+
+        await store.openNote("waiting", from: .walk)
+        let pending = try XCTUnwrap(store.walk.pivot(to: "waiting", api: api))
+        XCTAssertTrue(store.walk.loading)
+        XCTAssertNil(store.walk.result)
+        try primary()
+        XCTAssertEqual(store.chat.pins, ["waiting"])
+        XCTAssertNil(store.detail)
+        try await waitUntil("待加载笔记会话查询完成") { !store.chat.loadingSession }
+        try await send("待加载")
+        await pending.value
+        XCTAssertEqual(store.walk.result?.focus.id, "waiting")
+        await store.openNote("stale", from: .walk)
+        try primary()
+        XCTAssertEqual(store.chat.pins, ["stale"])
+        XCTAssertNil(store.detail)
+        try await waitUntil("过期笔记会话查询完成") { !store.chat.loadingSession }
+        try await send("旧结果")
+
+        let matched = try XCTUnwrap(store.walk.pivot(to: "note", api: api))
+        await matched.value
+        XCTAssertEqual(store.walk.result?.related.map(\.id), relatedIds)
+        await store.openNote("note", from: .walk)
+        store.chat.draft = "原流"
+        store.chat.send(api: api, options: .init(), profile: store.insights)
+        XCTAssertTrue(store.chat.sending)
+        try primary()
+        guard case .walk(let queued) = store.pendingChatSwitch else { return XCTFail("Expected pending walk") }
+        XCTAssertEqual(queued.focus.id, "note")
+        XCTAssertEqual(store.detail?.id, "note")
+        store.cancelChatSwitch()
+        XCTAssertNil(store.pendingChatSwitch)
+        XCTAssertEqual(store.detail?.id, "note")
+        XCTAssertTrue(store.chat.sending)
+        try primary()
+        store.confirmChatSwitch()
+        XCTAssertFalse(store.chat.sending)
+        XCTAssertNil(store.detail)
+        try await waitUntil("漫步新建查询完成") { !store.chat.loadingSession }
+        XCTAssertNil(store.chat.session)
+        XCTAssertEqual(store.chat.pins, expectedPins)
+        try await send("新建")
+
+        await store.openNote("note", from: .walk)
+        try primary()
+        XCTAssertNil(store.detail)
+        try await waitUntil("漫步恢复历史会话") { !store.chat.loadingSession }
+        XCTAssertEqual(store.chat.sourceNoteId, "note")
+        XCTAssertEqual(store.chat.session?.id, "s1")
+        XCTAssertEqual(store.chat.session?.version, 1)
+        XCTAssertEqual(store.chat.pins, expectedPins)
+        try await send("续聊")
+        XCTAssertEqual(sent.withLock { $0 }, ["待加载", "旧结果", "新建", "续聊"])
+        XCTAssertEqual(sourceLookups.withLock { $0 }, ["sourceNoteId=waiting", "sourceNoteId=stale", "sourceNoteId=note", "sourceNoteId=note"])
+    }
+
     func testDeletingPendingChatNoteKeepsTheOriginalStreamAndReader() async throws {
+        try await deletingPendingFocusKeepsOriginalStreamAndReader(useWalk: false)
+    }
+
+    func testDeletingPendingWalkFocusKeepsTheOriginalStreamAndReader() async throws {
+        try await deletingPendingFocusKeepsOriginalStreamAndReader(useWalk: true)
+    }
+
+    private func deletingPendingFocusKeepsOriginalStreamAndReader(useWalk: Bool) async throws {
         let requested = OSAllocatedUnfairLock(initialState: false)
         let release = DispatchSemaphore(value: 0)
         let (config, transport) = try StubProtocol.make { request in
@@ -650,14 +789,23 @@ final class StoreLogicTests: XCTestCase {
         let api = try XCTUnwrap(store.api)
         let note = try XCTUnwrap(store.notesById["note"])
         store.tab = .notes
-        store.detail = .init(note: note, source: .notes)
+        let walk = RelatedNotes(focus: .init(id: note.id, body: note.body, createdAt: note.createdAt, reading: nil),
+                                mode: "test", indexed: 1, total: 1, related: [])
+        store.detail = .init(note: note, source: useWalk ? .walk : .notes)
+        func ask() {
+            if useWalk { store.askAbout(walk) }
+            else { store.askAbout(note) }
+        }
         store.chat.draft = "正在发送"
         store.chat.send(api: api, options: .init(), profile: store.insights)
         try await waitUntil("原对话请求已在途") { requested.withLock { $0 } }
 
-        store.askAbout(note)
-        guard case .note(let pending) = store.pendingChatSwitch else { return XCTFail("Expected pending note") }
-        XCTAssertEqual(pending.id, note.id)
+        ask()
+        switch store.pendingChatSwitch {
+        case .walk(let pending) where useWalk: XCTAssertEqual(pending.focus.id, note.id)
+        case .note(let pending) where !useWalk: XCTAssertEqual(pending.id, note.id)
+        default: XCTFail("Expected pending focus")
+        }
 
         await store.applyRecord(nil, id: note.id)
         XCTAssertNil(store.pendingChatSwitch)
@@ -670,7 +818,7 @@ final class StoreLogicTests: XCTestCase {
         XCTAssertEqual(store.detail?.id, note.id)
         XCTAssertEqual(store.tab, .notes)
 
-        store.askAbout(note)
+        ask()
         XCTAssertNil(store.pendingChatSwitch, "A deleted note cannot reopen confirmation")
     }
 

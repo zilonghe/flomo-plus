@@ -3,11 +3,13 @@
 ## 1. 仓库与环境基线
 - **Web**：源码 `public/` + `src/`，构建 `npm run build`（输出 `dist/`）。
 - **iOS**：通过 `ios/project.yml`（XcodeGen）管理工程。**严禁在仓内遗留 `ios/Weiji.xcodeproj`**；所有测试、Simulator 验证和真机构建均拷贝 `ios/` 到 `/tmp` 隔离目录执行，用完清理。
-- **核心验证命令**：
-  - Web & Chromium：`npm run build && node --experimental-sqlite --test test/s3-backup-obsidian.test.mjs test/ai-ux-perf.test.mjs test/joplin-import.test.mjs test/writing-style.test.mjs`（要求 `skipped 0`；`test/ai-ux-perf.test.mjs` 直读 `dist/`，改源码后必须先 `npm run build`）。
-  - iOS 单测：在 `/tmp` 副本执行 `xcodegen generate && xcodebuild -project Weiji.xcodeproj -scheme Weiji -destination 'platform=iOS Simulator,name=iPhone 17' GENERATE_INFOPLIST_FILE=YES CODE_SIGNING_ALLOWED=NO test -only-testing:WeijiTests`，并用 `xcrun xcresulttool get test-results tests` 结构化核对执行结果。
+- **每次变更都要完整 Verify**：同一候选 commit SHA 的 Linux、Mac 两端都要有通过记录；缺一不放行。验证只用本地隔离数据和替身，不连真实第三方。微信读书手动粘贴导入不在墓碑防复活保证范围内。
+  - Linux / `116`：在干净检出运行 `npm run verify`（有任务专属 `eval.sh` 时运行 `eval.sh --require-clean`）。先探测真实 Chromium CDP，再构建并跑全部 `test/*.test.mjs`；可设置 `WEIJI_TEST_CHROME` 和 `LD_LIBRARY_PATH`。只接受退出 `0`、失败和跳过均为 `0`；退出 `2` 须修环境后重跑。记录 HEAD、工作区状态、退出码和用例数。
+  - Mac：记录源仓 `git rev-parse HEAD` 和空的 `git status --porcelain`，执行前后都确认原仓无 `ios/Weiji.xcodeproj`。用 `git archive --format=tar -o <tmp>/source.tar <SHA>` 导出，先以 `git get-tar-commit-id < <tmp>/source.tar` 核对实际归档等于 Linux 验收 SHA，再解到 `/tmp` 新建空目录，运行 `npm run verify -- --ios`。该命令只构建 iOS、运行全量 `WeijiTests` 并核对 xcresult，不重跑 Linux Web 套件。记录源仓状态、归档 commit ID、工程前后检查、退出码与用例数；无 `.git` 的导出目录不记作已读 HEAD 的检出。
   - Android 单测（触碰 `android/` 时必跑）：执行 Gradle 离线单测（`:app:testDebugUnitTest`，配合 `-Drobolectric.offline=true -Drobolectric.dependency.dir=...`）及 `aapt2 dump badging/xmltree` 校验 `MainActivity` Manifest。
-- **上线部署**：东京 VM `ubuntu@35.213.39.188:/opt/weiji`（`git pull --ff-only origin main && npm run build && sudo systemctl restart weiji.service`）；真机安装至 `00008150-001869E81483401C`（`-configuration Release -allowProvisioningUpdates build` 后 `xcrun devicectl device install app`）。
+- **合入与上线**：合入前重新读取远端 `main`，只允许快进到双端已验收 SHA；不能快进时先整合并按最终候选 SHA 重验双端，不能覆盖或绕过门禁。
+  - 东京 VM `ubuntu@35.213.39.188:/opt/weiji`：只在干净仓且远端 `main` 仍是验收 SHA 时快进；构建前读回 HEAD 确认等于验收 SHA，再 `npm run build && sudo systemctl restart weiji.service`。记录部署 HEAD、服务 active 检查和 `node scripts/verify.mjs --live https://... --live-only` 退出码；只读探针不替代回归。如果 `main` 已移走，不发布新提交。
+  - iPhone：从上述核对过 commit ID 的同一份归档在 `/tmp` 构建 Release（`-configuration Release -allowProvisioningUpdates build`），用 `xcrun devicectl device install app` 安装至 `00008150-001869E81483401C`。记录 UDID、安装结果和可读回的 bundle/version，完成后清理本次临时目录。
 
 ## 2. UI / UX 修改强制 SOP（触碰任何界面必守）
 凡修改 `ios/Weiji/Views/**`、`public/index.html`、`public/styles.css`，或新增/调整页面、弹窗、跳转路径与配色字号，**必须按以下顺序执行**：

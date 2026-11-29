@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "verify": "node scripts/verify.mjs",
     "dev": "node --experimental-sqlite scripts/preview.mjs"
   },
   "dependencies": {

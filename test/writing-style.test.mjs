@@ -206,7 +206,8 @@ test('[WS-3] 仅服务端开启风格、静态 system、双调用路径脱敏与
       assert.equal(request.stream, stream);
       assert.equal(request.messages[0].content, calls[0].messages[0].content + '\n\n' + WRITING_STYLE_SYSTEM_INSTRUCTION);
       assert.equal(request.messages[0].role, 'system');
-      const history = latest(request).match(/<相关历史笔记>([\s\S]*?)<\/相关历史笔记>/)?.[1] ?? '';
+      const section = kind === 'pinned' ? '用户引用笔记' : '相关历史笔记';
+      const history = latest(request).match(new RegExp(`<${section}>([\\s\\S]*?)</${section}>`))?.[1] ?? '';
       assert.ok(history.includes(maskedBookTitle), context + ' 检索材料缺少脱敏书名');
       assert.match(history, /原句 \[邮箱\]、\[电话\]、\[电话\]、\[链接\]、\[编号\]/);
       if (kind === 'pinned') assert.ok(latest(request).startsWith(material + '\n\n<写作风格资料>'));
