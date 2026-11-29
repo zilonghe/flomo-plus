@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="../tokens.css" />
+  <link rel="stylesheet" href="../minimal-ios.css" />
+  <style>
+    .style-content { padding: 0 24px 16px; overflow-y: auto; }
+    .style-content section { margin-top: 12px; display: grid; gap: 6px; }
+    .style-content p, .style-content h2 { margin: 0; }
+    .style-content h2 { font: 600 16px/22px var(--font-body); }
+    .style-content button, .style-content input, .style-content a {
+      min-width: 44px; min-height: 44px; padding: 0 12px; border: 0;
+      border-radius: 8px; font: inherit; background: var(--color-surface); color: var(--color-text);
+    }
+    .style-content a { display: inline-grid; align-items: center; }
+    .style-content .primary { background: var(--color-inverse-bg); color: var(--color-inverse-text); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  </style>
+</head>
+<body>
+  <ryugi-ios-shell time="09:41" appearance="light">
+    <div class="screen">
+      <header class="min-nav bordered">
+        <a class="nav-text-btn" href="settings.html?view=profile">‹ AI</a>
+        <strong>写作风格</strong>
+        <span style="width:44px;"></span>
+      </header>
+      <main class="style-content">
+        <nav class="actions" aria-label="画像与风格">
+          <a href="settings.html?view=profile">个人画像</a><a class="primary" aria-current="page">写作风格</a>
+        </nav>
+        <section>
+          <div class="actions"><button>全部笔记 ▾</button><button class="primary">提炼风格</button></div>
+          <h2>写作规则</h2>
+          <p>以具体观察开头，用短句，保留事实和自己的判断。</p>
+          <div class="actions"><button>编辑规则</button></div>
+        </section>
+        <section>
+          <h2>原句</h2>
+          <p>写清楚一件事，比写完十件事更难。</p>
+          <div class="actions"><button>添加原句</button></div>
+        </section>
+        <section>
+          <h2>盲测</h2>
+          <input aria-label="主题" placeholder="主题（选填）" value="散步" />
+          <div class="actions"><button class="primary" id="start-test">开始盲测</button></div>
+          <h2 id="candidate-a">版本 A</h2>
+          <p>绕了一圈，街口那盏灯亮了。</p>
+          <h2 id="candidate-b">版本 B</h2>
+          <p>我在傍晚散步，发现街口的路灯已经亮起。</p>
+          <div class="actions" id="vote"><button data-vote="版本 A">选 A</button><button data-vote="版本 B">选 B</button><button data-vote="差不多">差不多</button></div>
+          <p id="selection" hidden></p>
+        </section>
+      </main>
+    </div>
+  </ryugi-ios-shell>
+  <script>
+    function reveal(vote) {
+      document.getElementById("candidate-a").textContent = "版本 A · 写作风格";
+      document.getElementById("candidate-b").textContent = "版本 B · 基准";
+      document.getElementById("vote").hidden = true;
+      document.getElementById("vote").style.display = "none";
+      const selection = document.getElementById("selection");
+      selection.textContent = "已选：" + vote;
+      selection.hidden = false;
+    }
+    document.getElementById("start-test").addEventListener("click", () => {
+      document.getElementById("candidate-a").textContent = "版本 A";
+      document.getElementById("candidate-b").textContent = "版本 B";
+      const choices = document.getElementById("vote");
+      choices.hidden = false;
+      choices.style.removeProperty("display");
+      const selection = document.getElementById("selection");
+      selection.hidden = true;
+      selection.textContent = "";
+    });
+    for (const button of document.querySelectorAll("#vote button")) {
+      button.addEventListener("click", () => reveal(button.dataset.vote));
+    }
+    if ((window.ryugiProps || {}).state === "reveal") reveal("版本 A");
+  </script>
+</body>
+</html>

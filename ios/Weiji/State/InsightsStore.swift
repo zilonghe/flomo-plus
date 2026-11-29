@@ -3,6 +3,7 @@ import Observation
 
 @Observable @MainActor
 final class InsightsStore {
+    let writingStyle = WritingStyleStore()
     struct ReportRecipe: Decodable, Sendable {
         let lensId: String
         let scope: InsightScope
@@ -94,6 +95,7 @@ final class InsightsStore {
     }
 
     func reset() {
+        writingStyle.reset()
         contextGeneration += 1
         previewGeneration += 1
         profileGeneration += 1

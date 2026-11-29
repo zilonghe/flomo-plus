@@ -2,12 +2,48 @@ import SwiftUI
 
 struct ProfileWorkspaceView: View {
     let store: AppStore
+    @Environment(\.dynamicTypeSize) private var dynamicType
+    @State private var showStyle = false
     @State private var draft = ""
     @State private var editing = false
     @State private var confirmClear = false
     private var insights: InsightsStore { store.insights }
 
     var body: some View {
+        let layout = dynamicType.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 8))
+        VStack(spacing: 0) {
+            layout {
+                sectionButton("个人画像", selected: !showStyle) { showStyle = false }
+                sectionButton("写作风格", selected: showStyle) { showStyle = true }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 24)
+            if showStyle {
+                WritingStyleWorkspaceView(store: store, accountAPI: store.api)
+                    .id(store.api.map { ObjectIdentifier($0) })
+            } else {
+                profile
+            }
+        }
+        .background(Theme.canvas.ignoresSafeArea())
+        .navigationTitle(showStyle ? "写作风格" : "个人画像")
+    }
+
+    private func sectionButton(_ title: String, selected: Bool, select: @escaping () -> Void) -> some View {
+        Button(action: select) {
+            Text(title).font(.subheadline.weight(selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Theme.inverseText : Theme.ink2)
+                .padding(.horizontal, 12)
+                .minTouchTarget()
+                .background(selected ? Theme.inverseBg : Color.clear, in: .rect(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var profile: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Toggle("对话时结合个人画像", isOn: Binding(
