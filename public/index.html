@@ -36,6 +36,8 @@
     <symbol id="i-retry" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6.5M20 4v7h-7"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></symbol>
     <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.8 8.8 0 0 1 9.5 3.5a9 9 0 1 0 11 11Z"/></symbol>
     <symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3"/></symbol>
   </svg>
 
@@ -69,16 +71,24 @@
           <button type="button" data-action="open-notes" aria-current="page">笔记</button>
           <button type="button" data-action="open-ai-chat">AI</button>
         </nav>
-        <div class="top-actions" id="note-nav-actions">
-          <button type="button" data-action="open-random-walk" aria-label="随机读"><span class="desktop-only">随机读</span><svg class="mobile-only"><use href="#i-shuffle"></use></svg></button>
-          <button class="desktop-only" type="button" data-action="open-sidebar" aria-controls="sidebar" aria-expanded="false">筛选</button>
-          <button class="desktop-only" type="button" data-action="toggle-search" aria-controls="search-field" aria-expanded="false">搜索</button>
-          <button class="desktop-only" type="button" data-action="open-settings">设置</button>
+        <div class="top-actions">
+          <div class="top-actions" id="note-nav-actions">
+            <button type="button" data-action="open-random-walk" aria-label="随机读"><span class="desktop-only">随机读</span><svg class="mobile-only"><use href="#i-shuffle"></use></svg></button>
+            <button class="desktop-only" type="button" data-action="open-sidebar" aria-controls="sidebar" aria-expanded="false">筛选</button>
+            <button class="desktop-only" type="button" data-action="toggle-search" aria-controls="search-field" aria-expanded="false">搜索</button>
+            <button class="desktop-only" type="button" data-action="open-settings">设置</button>
+          </div>
+          <div class="top-actions" data-ai-nav hidden>
+            <button type="button" data-action="ai-new-session" hidden>新对话</button>
+            <button type="button" data-action="ai-options" aria-label="会话选项" aria-controls="ai-options" aria-expanded="false">···</button>
+            <button class="desktop-only" type="button" data-action="open-settings">设置</button>
+          </div>
+          <button class="icon-button" type="button" data-action="appearance-menu" title="外观" aria-label="外观" aria-controls="appearance-menu" aria-expanded="false"><svg aria-hidden="true"><use href="#i-sun"></use><use href="#i-moon"></use></svg></button>
         </div>
-        <div class="top-actions" data-ai-nav hidden>
-          <button type="button" data-action="ai-new-session" hidden>新对话</button>
-          <button type="button" data-action="ai-options" aria-label="会话选项" aria-controls="ai-options" aria-expanded="false">···</button>
-          <button class="desktop-only" type="button" data-action="open-settings">设置</button>
+        <div id="appearance-menu" class="utility-menu" role="group" aria-label="外观" hidden>
+          <button type="button" data-action="select-appearance" data-theme-mode="system" aria-pressed="true">跟随系统<svg aria-hidden="true"><use href="#i-check"></use></svg></button>
+          <button type="button" data-action="select-appearance" data-theme-mode="light" aria-pressed="false">浅色<svg aria-hidden="true"><use href="#i-check"></use></svg></button>
+          <button type="button" data-action="select-appearance" data-theme-mode="dark" aria-pressed="false">深色<svg aria-hidden="true"><use href="#i-check"></use></svg></button>
         </div>
         <div id="ai-options" class="utility-menu" hidden>
                 <div id="ai-model-picker" class="ai-model-picker" hidden>
@@ -434,14 +444,6 @@
       <button type="button" data-action="settings-pane" data-pane="account">账号</button>
       <button type="button" data-action="settings-pane" data-pane="ai">AI</button>
       <button type="button" data-action="settings-pane" data-pane="data">数据</button>
-      <div class="appearance-row">
-        <span id="appearance-label">外观</span>
-        <div class="appearance-options" role="group" aria-labelledby="appearance-label">
-          <button type="button" data-theme-mode="system" aria-pressed="true">跟随系统</button>
-          <button type="button" data-theme-mode="light" aria-pressed="false">浅色</button>
-          <button type="button" data-theme-mode="dark" aria-pressed="false">深色</button>
-        </div>
-      </div>
     </div>
     <div class="dialog-scroll" id="settings-account-pane" hidden>
       <p class="help-text" id="settings-account"></p>

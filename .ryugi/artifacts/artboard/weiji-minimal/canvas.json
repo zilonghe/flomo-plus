@@ -66,7 +66,7 @@
       "y": -280,
       "w": 720,
       "text": "Web · 无侧栏居中素纸流",
-      "description": "彻底取消 268px 灰色左侧栏、105 格热力图、常驻标签树、侧栏导入与格式化工具栏；整屏同一张暖纸，640px 居中阅读与写作，顶部单行轻导航，375px 移动端全控件 ≥48px 热区。"
+      "description": "整屏同一张暖纸，640px 居中阅读与写作；笔记与 AI 共用右上角外观菜单（跟随系统 / 浅色 / 深色），设置保留账号 / AI / 数据。375px 移动端全控件 ≥48px 热区。"
     },
     "s-web-rules": {
       "kind": "sticky",
@@ -285,6 +285,16 @@
       "h": 812,
       "title": "04 Web 375px 移动端 · ≥48px 热区"
     },
+    "web-mobile-ai": {
+      "file": "pages/web/mobile.html",
+      "page": "web-minimal",
+      "x": 500,
+      "y": 3200,
+      "w": 375,
+      "h": 812,
+      "title": "10 Web 375px · AI 顶栏外观菜单",
+      "props": { "mode": "ai" }
+    },
     "web-mobile-reader": {
       "file": "pages/web/mobile.html",
       "page": "web-minimal",
@@ -332,7 +342,7 @@
       "y": 3200,
       "w": 375,
       "h": 812,
-      "title": "09 Web 375px · 设置与外观",
+      "title": "09 Web 375px · 设置 · 账号 / AI / 数据",
       "props": { "mode": "settings" }
     },
     "web-notes": {

@@ -62,6 +62,8 @@ ryugi check --detail --project-dir /Users/bytedance/flomo-plus --artifact artboa
 
 Web 与 iOS 在设置首页底部提供「外观」：跟随系统（默认）、浅色、深色。切换立即更新当前界面，选择保存在本设备，与账号无关。普通字号下保持单行，空间不足时允许换行。
 
+**外观入口**：Web 笔记与 AI 共用右上角的太阳／月亮按钮，点击后选择跟随系统、浅色或深色。Web 设置保留账号、AI、数据；iOS 外观仍在设置中。
+
 > Android 跟进项：本轮不动 `android/`，后续按第 2 节平台中立 Token 与双空间导航同步升级 Android 客户端。
 
 ---

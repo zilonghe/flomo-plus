@@ -1279,6 +1279,7 @@ function cleanupSettings() {
 }
 
 function openSettings() {
+  if (!$('appearance-menu').hidden) setUtilityMenu('appearance-menu', false);
   if (!$('settings-dialog').open) cleanupSettings();
   $('chat-provider').value = state.chatProvider;
   updateAISettings();
@@ -3217,6 +3218,7 @@ function closeNotePicker(refocus = false) {
 function setAISessionRail(open, trigger) { setDrawer('ai-session-rail', open, trigger); }
 
 function closeAIChat() {
+  if (!$('appearance-menu').hidden) setUtilityMenu('appearance-menu', false);
   const view = ai;
   view.lifecycle?.abort();
   closeInsights();
@@ -3239,6 +3241,7 @@ function closeAIChat() {
 function showNotes() {
   if (!ai.visible) return;
   ai.visible = false;
+  if (!$('appearance-menu').hidden) setUtilityMenu('appearance-menu', false);
   setAISessionRail(false);
   setUtilityMenu('ai-options', false);
   aiChatView.hidden = true;
@@ -3252,6 +3255,7 @@ function openAIChat() {
   sidebar(false);
   if (ai.visible) return true;
   ai.visible = true;
+  if (!$('appearance-menu').hidden) setUtilityMenu('appearance-menu', false);
   ai.scrollY = window.scrollY;
   $('main').hidden = true;
   aiChatView.hidden = false;
@@ -3620,6 +3624,7 @@ function openNotePicker(query = '', atIndex = null) {
   toggleAIUtilityPicker('model', false);
   toggleAIUtilityPicker('effort', false);
   if (ai.pins.size >= 10) { setError('ai-chat-error', '最多引用 10 条笔记。'); return; }
+  if (!$('appearance-menu').hidden) setUtilityMenu('appearance-menu', false);
   ai.atIndex = atIndex;
   $('ai-note-picker').hidden = false;
   syncAIScrollButton();
@@ -4510,6 +4515,12 @@ function setDayFilter(day) {
 
 const actions = {
   'open-notes': () => switchAI(showNotes),
+  'appearance-menu': () => {
+    const open = $('appearance-menu').hidden;
+    if (open && !$('ai-note-picker').hidden) closeNotePicker();
+    setUtilityMenu('appearance-menu', open);
+  },
+  'select-appearance': () => setUtilityMenu('appearance-menu', false, true),
   'open-sidebar': button => sidebar(true, button),
   'close-sidebar': () => sidebar(false),
   'toggle-stats': button => {
@@ -4710,7 +4721,7 @@ document.addEventListener('click', (event) => {
       return;
     }
   }
-  for (const id of ['ai-options', 'reader-options']) {
+  for (const id of ['ai-options', 'reader-options', 'appearance-menu']) {
     if (!$(id).hidden && !event.target.closest(`#${id}, [data-action="${id}"]`)) setUtilityMenu(id, false);
   }
   if (ins && !$('ins-tag-popover').hidden && !event.target.closest('.ins-tags')) toggleInsTags(false);
@@ -4889,7 +4900,8 @@ document.addEventListener('keydown', event => {
   if (event.isComposing || event.keyCode === 229) return;
   if (event.key === 'Escape') {
     if (document.querySelector('dialog[open]')) return;
-    if (!$('ai-options').hidden) setUtilityMenu('ai-options', false, true);
+    if (!$('appearance-menu').hidden) setUtilityMenu('appearance-menu', false, true);
+    else if (!$('ai-options').hidden) setUtilityMenu('ai-options', false, true);
     else if (!$('ai-note-picker').hidden) closeNotePicker(true);
     else if (state.tagSuggest.open) {
       suppressNextTagSuggestKeyup = true;

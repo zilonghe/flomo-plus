@@ -5,17 +5,13 @@
   <link rel="stylesheet" href="../tokens.css" />
   <link rel="stylesheet" href="../minimal-web.css" />
   <style>
-    .appearance-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding-top: 12px; border-top: 1px solid var(--color-separator); }
-    .appearance-options { display: flex; flex-wrap: wrap; gap: 4px; }
-    .appearance-options button { min-width: 48px; min-height: 48px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--color-text); font: inherit; }
-    .appearance-options button[aria-pressed="true"] { color: var(--color-inverse-text); background: var(--color-inverse-bg); }
     .settings-nav { display: flex; flex-direction: column; }
     .settings-nav button { text-align: left; border-bottom: 1px solid var(--color-separator); }
   </style>
 </head>
 <body>
   <div class="mobile-sheet">
-    <header class="mob-top">
+    <header class="mob-top mob-home-top">
       <span class="mob-hit" aria-label="筛选与设置">
         <ryugi-icon name="menu" size="20"></ryugi-icon>
       </span>
@@ -24,9 +20,17 @@
         <span style="color:var(--color-text-secondary);opacity:0.45;">·</span>
         <span class="inactive">AI</span>
       </nav>
-      <span class="mob-hit" aria-label="随机读">
-        <ryugi-icon name="shuffle" size="18"></ryugi-icon>
-      </span>
+      <div class="mob-actions">
+        <span class="mob-hit" aria-label="随机读"><ryugi-icon name="shuffle" size="18"></ryugi-icon></span>
+        <details class="web-appearance">
+          <summary aria-label="外观"><ryugi-icon name="sun" size="18"></ryugi-icon></summary>
+          <div class="web-appearance-menu" aria-label="外观">
+            <button aria-pressed="true">跟随系统 <span aria-hidden="true">✓</span></button>
+            <button aria-pressed="false">浅色</button>
+            <button aria-pressed="false">深色</button>
+          </div>
+        </details>
+      </div>
     </header>
 
     <main class="mob-body">
@@ -64,7 +68,16 @@
   <script>
     const mode = window.ryugiProps?.mode;
     const shell = document.querySelector('.mobile-sheet');
-    if (mode === 'reader') {
+    if (mode === 'ai') {
+      const header = shell.querySelector('.mob-home-top');
+      header.querySelector('.mob-hit').outerHTML = '<span class="mob-hit">历史</span>';
+      header.querySelector('.mob-actions .mob-hit').outerHTML = '<span class="mob-hit" aria-label="会话选项">···</span>';
+      header.querySelector('.mob-switch .active').className = 'inactive';
+      header.querySelector('.mob-switch span:last-child').className = 'active';
+      header.querySelector('.web-appearance').open = true;
+      shell.querySelector('.mob-body').innerHTML = '<article class="ai-answer">把工具还原成素纸，让注意力回到文字。</article>';
+      shell.querySelector('.mob-fab').remove();
+    } else if (mode === 'reader') {
       const rows = [
         ['好的设计是尽可能少的设计。', '《少，但是更好》'],
         ['去掉分隔线后，留白本身就成了结构。', '今天'],
@@ -90,14 +103,6 @@
             <button class="walk-dismiss">AI</button>
             <button class="walk-dismiss">数据</button>
           </nav>
-          <div class="appearance-row">
-            <span id="appearance-label">外观</span>
-            <div class="appearance-options" role="group" aria-labelledby="appearance-label">
-              <button type="button" aria-pressed="true">跟随系统</button>
-              <button type="button" aria-pressed="false">浅色</button>
-              <button type="button" aria-pressed="false">深色</button>
-            </div>
-          </div>
         </main>`;
     } else if (mode === 'data') {
       const feedbackState = window.ryugiProps?.feedbackState;
@@ -115,20 +120,6 @@
         </main>`;
     }
 
-    const systemDark = matchMedia('(prefers-color-scheme: dark)');
-    const options = Array.from(document.querySelectorAll('.appearance-options button'));
-    function setAppearance(index) {
-      const dark = index === 2 || (index === 0 && systemDark.matches);
-      document.documentElement.dataset.appearance = dark ? 'dark' : 'light';
-      options.forEach((button, i) => button.setAttribute('aria-pressed', i === index));
-    }
-    if (options.length) {
-      options.forEach((button, index) => button.addEventListener('click', () => setAppearance(index)));
-      systemDark.addEventListener('change', () => {
-        if (options[0].getAttribute('aria-pressed') === 'true') setAppearance(0);
-      });
-      setAppearance(0);
-    }
   </script>
 </body>
 </html>

@@ -1665,8 +1665,15 @@ test('Paper and ink mobile 375px enforces real 48px hit targets without overflow
   });
 
 const themeKey = 'weiji.theme';
+const appearanceTrigger = '[data-action=appearance-menu]';
+const appearanceModes = ['system', 'light', 'dark'];
 const themeButton = mode => '[data-theme-mode=' + mode + ']';
 const selectedAppearance = page => page.evaluate("document.querySelector('[data-theme-mode][aria-pressed=true]')?.dataset.themeMode");
+
+async function assertAppearanceGlyph(page, scheme) {
+  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('${appearanceTrigger} use')]
+    .map(icon => getComputedStyle(icon).stroke === 'rgba(0, 0, 0, 0)')`), [scheme === 'dark', scheme !== 'dark']);
+}
 
 async function assertAppearance(page, mode, scheme = mode) {
   const dark = scheme === 'dark';
@@ -1698,8 +1705,10 @@ test('Chromium applies appearance before app.js and falls back to live system co
 
     assert.equal(await selectedAppearance(page), 'system');
     await assertAppearance(page, 'system', 'light');
+    await assertAppearanceGlyph(page, 'light');
     await page.setScheme('dark');
     await assertAppearance(page, 'system', 'dark');
+    await assertAppearanceGlyph(page, 'dark');
     await stored('sepia');
     await page.send('Page.reload');
     await waitForPage();
@@ -1750,9 +1759,125 @@ test('Chromium applies appearance before app.js and falls back to live system co
     await page.login();
     await until(() => page.evaluate("location.pathname === '/login' && document.readyState === 'complete'"), 'script-free login loaded');
     assert.equal(await page.evaluate("document.scripts.length"), 0);
+    assert.equal(await page.evaluate(`!!document.querySelector('${appearanceTrigger}')`), false);
     for (const [system, bg] of [['light', 'rgb(250, 248, 244)'], ['dark', 'rgb(21, 21, 20)']]) {
       await page.setScheme(system);
       assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.auth-shell')).backgroundColor"), bg);
+    }
+  });
+
+async function clickVisible(page, selector) {
+  const { x, y } = await page.evaluate(`(() => {
+    const button = document.querySelector(${JSON.stringify(selector)});
+    const { left, top, width, height } = button.getBoundingClientRect();
+    const x = left + width / 2, y = top + height / 2;
+    if (!width || !height || !button.contains(document.elementFromPoint(x, y))) {
+      throw new Error('No visible hit target: ' + ${JSON.stringify(selector)});
+    }
+    return { x, y };
+  })()`);
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  }
+}
+
+test('Chromium top bar shares one appearance control across desktop and mobile spaces',
+  { timeout: 30_000 }, async t => {
+    const open = await paperFixture(t);
+    for (const mobile of [false, true]) {
+      const page = await open(mobile ? { width: 375, height: 812, mobile } : {});
+      await page.send('Page.bringToFront');
+      const click = selector => clickVisible(page, selector);
+      const hidden = id => page.evaluate(`document.getElementById('${id}').hidden`);
+      const modeButtons = appearanceModes.map(themeButton);
+      const assertMenu = async mode => {
+        assert.equal(await hidden('appearance-menu'), false);
+        assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('#appearance-menu button')].map(b =>
+          [b.textContent.trim(), b.getAttribute('aria-pressed'), getComputedStyle(b.querySelector('svg')).visibility])`),
+        ['跟随系统', '浅色', '深色'].map((label, i) => [
+          label, String(appearanceModes[i] === mode), appearanceModes[i] === mode ? 'visible' : 'hidden',
+        ]));
+      };
+      await page.evaluate(`window.originalAppearanceTrigger = document.querySelector('${appearanceTrigger}')`);
+      let mode = await selectedAppearance(page);
+      assert.equal(mode, mobile ? 'light' : 'system');
+      for (const space of ['notes', 'ai-chat']) {
+        await click('[data-action=open-' + space + ']');
+        if (space === 'ai-chat') {
+          await until(() => page.evaluate("!!document.querySelector('[data-action=ai-select-session]')"), 'AI history loaded');
+          await click('[data-action=ai-toggle-sessions]');
+          await click('[data-action=ai-select-session]');
+          await until(() => page.evaluate("!document.querySelector('[data-action=ai-new-session]').hidden"), 'AI conversation loaded');
+        }
+        assert.equal(await page.evaluate(`(() => {
+          const buttons = [...document.querySelectorAll('${appearanceTrigger}')];
+          const button = buttons[0];
+          const bar = document.querySelector('#notes-topbar');
+          const rect = button.getBoundingClientRect();
+          return buttons.length === 1 && button === window.originalAppearanceTrigger &&
+            bar.contains(button) && button.getAttribute('aria-label') === '外观' &&
+            rect.right >= bar.getBoundingClientRect().right - 36;
+        })()`), true);
+        for (const next of appearanceModes) {
+          await click(appearanceTrigger);
+          await assertMenu(mode);
+          if (mobile) {
+            assert.deepEqual(await page.evaluate(`(() => {
+              const bar = document.querySelector('#notes-topbar');
+              const buttons = [...bar.querySelectorAll('button')].filter(b => b.getClientRects().length &&
+                (!b.closest('.utility-menu') || b.closest('#appearance-menu')));
+              return [document.documentElement.scrollWidth, buttons.flatMap(b => {
+                const { left, right, top, bottom, width, height } = b.getBoundingClientRect();
+                const x = left + width / 2, y = top + height / 2;
+                const hit = [[left + 1, y], [right - 1, y], [x, top + 1], [x, bottom - 1]]
+                  .every(point => b.contains(document.elementFromPoint(...point)));
+                return width >= 48 && height >= 48 && hit ? [] : [{
+                  target: b.dataset.themeMode ?? b.dataset.action, width, height, hit,
+                }];
+              })];
+            })()`), [375, []], space + ' navigation and options have unobstructed 48px hit areas');
+          }
+          await click(themeButton(next));
+          assert.equal(await hidden('appearance-menu'), true);
+          assert.equal(await selectedAppearance(page), next);
+          await assertAppearance(page, next, next === 'system' ? 'light' : next);
+          mode = next;
+        }
+        for (const theme of ['dark', 'light']) {
+          if (theme !== mode) {
+            await click(appearanceTrigger);
+            await click(themeButton(theme));
+            mode = theme;
+          }
+          await assertAppearanceGlyph(page, theme);
+          await click(appearanceTrigger);
+          for (const [target, { ratio }] of Object.entries(await measurePaper(page, modeButtons.map(selector => [selector])))) {
+            assert.ok(ratio >= 7, `${theme} ${target} is ${ratio}:1`);
+          }
+          await click('.space-nav [aria-current=page]');
+          assert.equal(await hidden('appearance-menu'), true);
+        }
+      }
+
+      await click(appearanceTrigger);
+      await click('[data-action=ai-options]');
+      assert.equal(await hidden('appearance-menu'), true);
+      assert.equal(await hidden('ai-options'), false);
+      await click(appearanceTrigger);
+      assert.equal(await hidden('ai-options'), true);
+      await click('[data-action=ai-pick-note]');
+      assert.equal(await hidden('appearance-menu'), true);
+      assert.equal(await hidden('ai-note-picker'), false);
+      await click(appearanceTrigger);
+      assert.equal(await hidden('ai-note-picker'), true);
+      await click('[data-action=open-notes]');
+      assert.equal(await hidden('appearance-menu'), true);
+      await click(appearanceTrigger);
+      await click('#note-body');
+      assert.equal(await hidden('appearance-menu'), true);
+      assert.equal(await page.evaluate("document.activeElement.id"), 'note-body');
+      await click('[data-action=open-random-walk]');
+      assert.equal(await page.evaluate("document.querySelector('#note-dialog').open && !document.querySelector('#note-dialog [data-action=appearance-menu]')"), true);
     }
   });
 
@@ -1762,7 +1887,14 @@ test('Chromium appearance is reachable by keyboard, syncs across tabs and restor
     const page = await open({ width: 375, height: 812, mobile: true });
     const peer = await open();
     const click = selector => page.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
-    const openSettings = () => click('#note-nav-actions [data-action=open-settings]');
+    const openSettings = async () => {
+      await clickVisible(page, '#mobile-toggle');
+      await clickVisible(page, '#sidebar [data-action=open-settings]');
+    };
+    const pick = async mode => {
+      await clickVisible(page, appearanceTrigger);
+      await clickVisible(page, themeButton(mode));
+    };
     const press = async (key, keyCode) => {
       const event = { key, code: key, windowsVirtualKeyCode: keyCode };
       await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...event, ...(key === 'Enter' ? { text: '\r' } : {}) });
@@ -1779,40 +1911,35 @@ test('Chromium appearance is reachable by keyboard, syncs across tabs and restor
     assert.equal(await active('[data-pane=data]'), true);
     await press('Enter', 13);
     assert.equal(await active('[data-pane=root]'), true);
-    assert.equal(await page.evaluate("document.querySelector('.appearance-row').getClientRects().length"), 0);
+    assert.equal(await page.evaluate("document.querySelector('#settings-root').getClientRects().length"), 0);
     await press('Enter', 13);
     assert.equal(await active('[data-pane=data]'), true);
+    assert.equal(await page.evaluate("!!document.querySelector('#settings-dialog [data-theme-mode]')"), false);
+    await clickVisible(page, '[data-close=settings-dialog]');
+    await page.evaluate("document.querySelector('[data-action=open-random-walk]').focus()");
     await press('Tab', 9);
+    assert.equal(await active(appearanceTrigger), true);
+    await press('Enter', 13);
     assert.equal(await active(themeButton('system')), true);
+    await press('Escape', 27);
+    assert.equal(await active(appearanceTrigger), true);
+    assert.equal(await page.evaluate("document.getElementById('appearance-menu').hidden"), true);
+    await press('Enter', 13);
     await press('Tab', 9);
     await press('Tab', 9);
     assert.equal(await active(themeButton('dark')), true);
     await press('Enter', 13);
+    assert.equal(await active(appearanceTrigger), true);
+    assert.equal(await page.evaluate("document.getElementById('appearance-menu').hidden"), true);
     await assertAppearance(page, 'dark');
     await peerMode('dark');
 
-    for (const mode of ['dark', 'light']) {
-      await click(themeButton(mode));
-      await assertAppearance(page, mode);
-      for (const [target, { ratio }] of Object.entries(await measurePaper(page, ['system', 'light', 'dark'].map(x => [themeButton(x)])))) {
-        assert.ok(ratio >= 7, `${mode} ${target} is ${ratio}:1`);
-      }
-      assert.equal(await page.evaluate(`(() => {
-        const pane = document.querySelector('#settings-root');
-        return document.documentElement.scrollWidth <= innerWidth && pane.scrollWidth === pane.clientWidth &&
-          [...pane.querySelectorAll('[data-theme-mode]')].every(button => {
-            const { left, right, top, bottom, width, height } = button.getBoundingClientRect();
-            const x = left + width / 2, y = top + height / 2;
-            return width >= 48 && height >= 48 && [[left + 1, y], [right - 1, y], [x, top + 1], [x, bottom - 1]]
-              .every(point => button.contains(document.elementFromPoint(...point)));
-          });
-      })()`), true);
-    }
+    await pick('light');
     await peerMode('light');
-    await click(themeButton('system'));
+    await pick('system');
     await peerMode('system');
     assert.equal(await page.evaluate(`localStorage.getItem('${themeKey}')`), null);
-    await click(themeButton('dark'));
+    await pick('dark');
     await peerMode('dark');
     await peer.evaluate(`localStorage.clear()`);
     await until(async () => await selectedAppearance(page) === 'system', 'remote clear reset local controls');
@@ -1848,10 +1975,9 @@ test('Chromium appearance is reachable by keyboard, syncs across tabs and restor
     await page.evaluate(`
       Storage.prototype.setItem = Storage.prototype.removeItem = () => { throw new DOMException('blocked', 'SecurityError'); };
     `);
-    await openSettings();
-    await click(themeButton('light'));
+    await pick('light');
     await assertAppearance(page, 'light');
-    await click(themeButton('system'));
+    await pick('system');
     await assertAppearance(page, 'system', 'light');
     assert.equal(await selectedAppearance(page), 'system');
     assert.equal(await page.evaluate(`localStorage.getItem('${themeKey}')`), 'dark');
