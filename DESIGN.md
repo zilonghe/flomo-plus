@@ -60,9 +60,7 @@ ryugi check --detail --project-dir /Users/bytedance/flomo-plus --artifact artboa
 | `web-minimal` | Web · 无侧栏素纸流 | `public/index.html`, `public/styles.css`, `public/app.js`, `public/joplin.js`, `public/weread.js` |
 | `tokens-states` | 纸墨系统 · 明暗与 AXL | `ios/Weiji/Views/Theme.swift`, `public/styles.css` |
 
-Web 与 iOS 在设置首页底部提供「外观」：跟随系统（默认）、浅色、深色。切换立即更新当前界面，选择保存在本设备，与账号无关。普通字号下保持单行，空间不足时允许换行。
-
-**外观入口**：Web 笔记与 AI 共用右上角的太阳／月亮按钮，点击后选择跟随系统、浅色或深色。Web 设置保留账号、AI、数据；iOS 外观仍在设置中。
+Web 笔记与 AI 共用右上角的「外观」按钮，太阳或月亮表示当前明暗。点击可选跟随系统（默认）、浅色或深色。Web 设置只保留账号、AI、数据。iOS 的外观选项仍在设置首页底部，普通字号下单行，空间不足时换行。两端都立即应用选择，并保存在本设备，与账号无关。
 
 > Android 跟进项：本轮不动 `android/`，后续按第 2 节平台中立 Token 与双空间导航同步升级 Android 客户端。
 

@@ -18,11 +18,11 @@
         <span>···</span>
         <span>设置</span>
         <details class="web-appearance" open>
-          <summary aria-label="外观"><ryugi-icon name="sun" size="18"></ryugi-icon></summary>
+          <summary aria-label="外观"><span class="when-light"><ryugi-icon name="sun" size="18"></ryugi-icon></span><span class="when-dark"><ryugi-icon name="moon" size="18"></ryugi-icon></span></summary>
           <div class="web-appearance-menu" aria-label="外观">
-            <button aria-pressed="true">跟随系统 <span aria-hidden="true">✓</span></button>
-            <button aria-pressed="false">浅色</button>
-            <button aria-pressed="false">深色</button>
+            <button value="system" aria-pressed="true">跟随系统</button>
+            <button value="light" aria-pressed="false">浅色</button>
+            <button value="dark" aria-pressed="false">深色</button>
           </div>
         </details>
       </div>
@@ -56,5 +56,29 @@
       </div>
     </main>
   </div>
+  <script>
+    const menu = document.querySelector('.web-appearance');
+    if (menu) {
+      const system = matchMedia('(prefers-color-scheme: dark)');
+      const options = menu.querySelectorAll('button');
+      function renderAppearance() {
+        const mode = menu.querySelector('[aria-pressed="true"]').value;
+        document.documentElement.dataset.appearance = mode === 'system' ? (system.matches ? 'dark' : 'light') : mode;
+      }
+      function closeMenu() {
+        menu.open = false;
+        menu.querySelector('summary').focus();
+      }
+      for (const option of options) option.onclick = () => {
+        for (const item of options) item.setAttribute('aria-pressed', item === option);
+        renderAppearance();
+        closeMenu();
+      };
+      menu.onkeydown = event => { if (event.key === 'Escape') closeMenu(); };
+      document.addEventListener('click', event => { if (!menu.contains(event.target)) menu.open = false; });
+      system.addEventListener('change', renderAppearance);
+      renderAppearance();
+    }
+  </script>
 </body>
 </html>

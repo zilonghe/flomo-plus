@@ -93,6 +93,9 @@ html, body {
   font: inherit;
   cursor: pointer;
 }
+.web-appearance-menu button[aria-pressed="true"]::after { content: "✓" / ""; }
+.web-appearance .when-dark, [data-appearance="dark"] .web-appearance .when-light { display: none; }
+[data-appearance="dark"] .web-appearance .when-dark { display: inline; }
 .web-appearance-menu button:hover { background: var(--color-fill); }
 
 /* Centered 640px reading & writing measure */
@@ -308,7 +311,7 @@ html, body {
   justify-content: space-between;
   flex-shrink: 0;
 }
-.mob-home-top .mob-switch { position: absolute; left: 50%; transform: translateX(-50%); }
+.mob-home-top:not(.mob-ai-top) .mob-switch { position: absolute; left: 50%; transform: translateX(-50%); }
 .mob-actions { display: flex; align-items: center; }
 .mob-hit {
   min-width: 48px;
@@ -324,6 +327,10 @@ html, body {
   gap: 10px;
   font: 400 16px/22px var(--font-body);
 }
+.mob-home-top .mob-switch :is(.active, .inactive) { display: grid; place-items: center; min-width: 48px; min-height: 48px; }
+.mob-home-top .mob-switch { gap: 0; }
+.mob-ai-top .mob-switch > :nth-child(2) { display: none; }
+.mob-actions button { padding: 0 5px; border: 0; background: transparent; font: inherit; }
 .mob-switch .active { font-weight: 600; color: var(--color-text); }
 .mob-switch .inactive { color: var(--color-text-secondary); }
 .mob-body {
