@@ -82,13 +82,13 @@ struct NoteReaderView: View {
                         .accessibilityIdentifier("detail-body-editor")
                 } else {
                     readingText
-                        .padding(.leading, current.reading == nil ? 0 : 17)
+                        .padding(.leading, current.reading == nil ? 0 : 16)
                         .overlay(alignment: .leading) {
                             if current.reading != nil {
-                                Rectangle().fill(Theme.quoteBar).frame(width: 1.5).accessibilityHidden(true)
+                                Capsule().fill(Theme.quoteBar).frame(width: 2).accessibilityHidden(true)
                             }
                         }
-                    if let reading = current.reading { attribution(for: reading).padding(.leading, 17) }
+                    if let reading = current.reading { attribution(for: reading).padding(.leading, 16) }
                     relatedNotes
                 }
                 InlineError(message: error)
@@ -169,7 +169,7 @@ struct NoteReaderView: View {
                 WeijiSectionKicker("相关笔记")
                 WeijiInsetGroup {
                     ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
-                        if idx > 0 { WeijiHairline(leadingInset: 14) }
+                        if idx > 0 { WeijiHairline(leadingInset: 16) }
                         HStack(alignment: .center, spacing: 4) {
                             Button {
                                 if let note = store.notesById[item.id] { navigate(to: note) }
@@ -360,7 +360,7 @@ struct NoteReaderView: View {
                 .accessibilityLabel("更多操作")
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
     }
 
     private func toolbarText(_ title: String, color: Color = Theme.ink, bold: Bool = false,

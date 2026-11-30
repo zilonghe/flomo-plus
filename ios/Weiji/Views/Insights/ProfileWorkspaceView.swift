@@ -32,13 +32,13 @@ struct ProfileWorkspaceView: View {
             }
         }
         .background(Theme.canvas.ignoresSafeArea())
-        .navigationTitle(tab.title)
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
     }
 
     private var profile: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 28) {
                 WeijiInsetGroup {
                     Toggle("对话时结合个人画像", isOn: Binding(
                         get: { insights.profile?.enabled == true },
@@ -46,12 +46,12 @@ struct ProfileWorkspaceView: View {
                             if let api = store.api { insights.saveProfile(ProfileEdit(enabled: enabled), api: api) }
                         }
                     ))
-                    .font(.body.weight(.medium))
+                    .font(.body)
                     .foregroundStyle(Theme.ink)
-                    .tint(Theme.inverseBg)
+                    .tint(Theme.active)
                     .disabled(insights.savingProfile || insights.generatingProfile || store.api == nil)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 50)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 52)
                     .accessibilityIdentifier("profile-enable-toggle")
                 }
 
@@ -77,17 +77,14 @@ struct ProfileWorkspaceView: View {
                             .accessibilityIdentifier("profile-save-button")
                     }
                 } else {
-                    VStack(alignment: .leading, spacing: 0) {
-                        WeijiHairline()
-                        Text(insights.profileText.isEmpty ? "暂无个人画像" : insights.profileText)
-                            .font(.body)
-                            .foregroundStyle(insights.profileText.isEmpty ? Theme.ink2 : Theme.ink)
-                            .lineSpacing(6)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 16)
-                        WeijiHairline()
-                    }
+                    Text(insights.profileText.isEmpty ? "暂无个人画像" : insights.profileText)
+                        .font(.body)
+                        .foregroundStyle(insights.profileText.isEmpty ? Theme.ink2 : Theme.ink)
+                        .lineSpacing(6)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 4)
 
                     if insights.generatingProfile {
                         Button("停止") { insights.stopProfile() }
@@ -95,8 +92,8 @@ struct ProfileWorkspaceView: View {
                             .accessibilityIdentifier("profile-stop-button")
                     } else {
                         let pair = dynamicType.isAccessibilitySize
-                            ? AnyLayout(VStackLayout(spacing: 8))
-                            : AnyLayout(HStackLayout(spacing: 8))
+                            ? AnyLayout(VStackLayout(spacing: 12))
+                            : AnyLayout(HStackLayout(spacing: 12))
                         pair {
                             Button("编辑") { draft = insights.profileText; editing = true }
                                 .buttonStyle(.weijiSecondaryWide)
@@ -120,8 +117,8 @@ struct ProfileWorkspaceView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 18)
-            .padding(.bottom, 28)
+            .padding(.top, 20)
+            .padding(.bottom, 32)
             .frame(maxWidth: 640, alignment: .leading)
             .frame(maxWidth: .infinity)
         }

@@ -29,13 +29,9 @@ struct MarkdownBlockView: View {
                 case .code:
                     ScrollView(.horizontal) {
                         Text(block.text).font(.system(.callout, design: .monospaced))
-                            .padding(12).textSelection(.enabled)
+                            .padding(16).textSelection(.enabled)
                     }
                     .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Theme.Radius.control)
-                            .strokeBorder(Theme.hairline, lineWidth: 0.5)
-                    }
                 case .heading(let level):
                     Text(content)
                         .font(level == 1 ? .title3.weight(.bold) : level == 2 ? .headline : .callout.weight(.semibold))
@@ -77,13 +73,9 @@ struct MarkdownBlockView: View {
                                         .frame(maxWidth: .infinity, alignment: .topLeading)
                                 }
                                 .padding(.horizontal, 12)
-                                .padding(.vertical, 10)
-                                .frame(width: 196, alignment: .topLeading)
+                                .padding(.vertical, 12)
+                                .frame(width: 200, alignment: .topLeading)
                                 .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: Theme.Radius.control)
-                                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
-                                }
                                 .minTapHeight()
                             }
                             .buttonStyle(.plain)

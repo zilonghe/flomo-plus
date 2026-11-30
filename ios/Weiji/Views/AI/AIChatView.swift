@@ -215,13 +215,9 @@ struct AIChatView: View {
                                 .foregroundStyle(Theme.ink)
                                 .lineLimit(1)
                         }
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 12)
                         .frame(minHeight: 32)
                         .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.inner))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: Theme.Radius.inner)
-                                .strokeBorder(Theme.hairline, lineWidth: 0.5)
-                        }
                         .minTouchTarget()
                     }
                     .buttonStyle(.plain)
@@ -294,15 +290,12 @@ struct AIChatView: View {
                     }
                 }
             }
-            .padding(.horizontal, 4)
-            .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.group))
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.Radius.group)
-                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
-            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Theme.paper, in: .rect(cornerRadius: 20))
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.vertical, 12)
     }
 
     private func composerButton(symbol: String, label: String, id: String, enabled: Bool,
@@ -311,10 +304,10 @@ struct AIChatView: View {
         return Button(action: action) {
             Image(systemName: symbol).font(.subheadline.weight(.bold))
                 .foregroundStyle(isStop ? Theme.inverseText : .white)
-                .frame(width: 32, height: 32)
+                .frame(width: 36, height: 36)
                 .background(
-                    (isStop ? Theme.inverseBg : Theme.accent).opacity(enabled ? 1 : 0.35),
-                    in: .rect(cornerRadius: Theme.Radius.control)
+                    (isStop ? Theme.inverseBg : Theme.accent).opacity(enabled ? 1 : 0.32),
+                    in: Circle()
                 )
                 .minTouchTarget()
         }
@@ -380,12 +373,8 @@ struct AIChatView: View {
                     Button { proxy.scrollTo("chat-bottom", anchor: .bottom) } label: {
                         Image(systemName: "arrow.down").font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.ink2)
-                            .frame(width: 34, height: 34)
-                            .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: Theme.Radius.control)
-                                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
-                            }
+                            .frame(width: 36, height: 36)
+                            .background(Theme.paper, in: Circle())
                             .minTouchTarget()
                     }
                     .buttonStyle(.plain)
@@ -399,13 +388,9 @@ struct AIChatView: View {
     private func question(_ text: String, insight: Bool) -> some View {
         let content = insight ? text.components(separatedBy: "\n\n[追问]\n").last ?? text : text
         return Text(content).textSelection(.enabled)
-            .font(.callout).foregroundStyle(Theme.ink).lineSpacing(3)
-            .padding(.horizontal, 14).padding(.vertical, 10)
+            .font(.body).foregroundStyle(Theme.ink).lineSpacing(4)
+            .padding(.horizontal, 16).padding(.vertical, 12)
             .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.group))
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.Radius.group)
-                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
-            }
             .frame(maxWidth: 300, alignment: .trailing)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.top, 4)
@@ -476,18 +461,18 @@ struct AIChatView: View {
                     if chat.pins.isEmpty && !visibleLenses.isEmpty {
                         WeijiInsetGroup {
                             ForEach(Array(visibleLenses.enumerated()), id: \.element.id) { idx, lens in
-                                if idx > 0 { WeijiHairline(leadingInset: 48) }
+                                if idx > 0 { WeijiHairline(leadingInset: 52) }
                                 HStack(spacing: 4) {
                                     Button { run(lens) } label: {
                                         HStack(spacing: 12) {
                                             WeijiIconSlot(lensSymbol(for: lens))
                                             Text(lens.name)
-                                                .font(.body.weight(.medium))
+                                                .font(.body)
                                                 .foregroundStyle(Theme.ink)
                                                 .frame(maxWidth: .infinity, alignment: .leading)
                                         }
-                                        .padding(.leading, 14)
-                                        .frame(minHeight: 50)
+                                        .padding(.leading, 16)
+                                        .frame(minHeight: 56)
                                         .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.weijiRow)
@@ -509,7 +494,7 @@ struct AIChatView: View {
                                         }
                                         .font(.subheadline)
                                         .foregroundStyle(Theme.ink2)
-                                        .padding(.horizontal, 12)
+                                        .padding(.horizontal, 16)
                                         .minTouchTarget()
                                     }
                                     .buttonStyle(.plain)
@@ -617,14 +602,10 @@ private struct StepsTimelineView: View {
                                                 Text(item.excerpt).foregroundStyle(Theme.ink2).lineLimit(1)
                                             }
                                         }
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
-                                        .overlay {
-                                            RoundedRectangle(cornerRadius: Theme.Radius.control)
-                                                .strokeBorder(Theme.hairline, lineWidth: 0.5)
-                                        }
                                         .minTapHeight()
                                     }
                                     .buttonStyle(.plain)
@@ -658,12 +639,8 @@ private struct StepsTimelineView: View {
                                 .lineSpacing(2)
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(10)
+                                .padding(12)
                                 .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: Theme.Radius.control)
-                                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
-                                }
                         }
                     }
                 }
@@ -737,7 +714,7 @@ struct ModelPickerSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 24) {
                     if store.options.provider == .openai {
                         WeijiFieldBox("模型名称") {
                             TextField("例如：gpt-4.1-mini", text: $choice.model)
@@ -748,7 +725,7 @@ struct ModelPickerSheet: View {
                             .buttonStyle(.weijiSecondaryWide)
                     } else {
                         if !efforts.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 12) {
                                 WeijiSectionKicker("思考深度")
                                 WeijiSegmentedControl(
                                     options: effortOptions,
@@ -766,11 +743,11 @@ struct ModelPickerSheet: View {
                         }
 
                         ForEach(groupedModels, id: \.vendor) { group in
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 12) {
                                 WeijiSectionKicker(group.vendor.label)
                                 WeijiInsetGroup {
                                     ForEach(Array(group.models.enumerated()), id: \.element.id) { idx, model in
-                                        if idx > 0 { WeijiHairline(leadingInset: 14) }
+                                        if idx > 0 { WeijiHairline(leadingInset: 16) }
                                         modelRow(model.label, id: model.id)
                                     }
                                 }
@@ -779,8 +756,8 @@ struct ModelPickerSheet: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 16)
-                .padding(.bottom, 28)
+                .padding(.top, 20)
+                .padding(.bottom, 32)
                 .frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }

@@ -23,7 +23,7 @@ struct WritingStyleWorkspaceView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 32) {
                 InlineError(message: style.loadError ?? style.error ?? (blocked ? WritingStyleStore.relayMessage : nil))
                 if !style.loading && !busy && style.loadError != nil {
                     Button("重新加载") {
@@ -38,8 +38,8 @@ struct WritingStyleWorkspaceView: View {
             .padding(.horizontal, 20)
             .frame(maxWidth: 640, alignment: .leading)
             .frame(maxWidth: .infinity)
-            .padding(.top, 18)
-            .padding(.bottom, 28)
+            .padding(.top, 20)
+            .padding(.bottom, 32)
         }
         .background(Theme.canvas)
         .tint(Theme.inverseBg)
@@ -61,13 +61,12 @@ struct WritingStyleWorkspaceView: View {
 
     private var rulesSection: some View {
         let actionsLayout = dynamicType.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 8))
-            : AnyLayout(HStackLayout(spacing: 8))
-        return VStack(alignment: .leading, spacing: 12) {
+            ? AnyLayout(VStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .center, spacing: 8) {
                 Text("写作规则")
-                    .font(.caption.weight(.medium))
-                    .tracking(0.5)
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.ink2)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
@@ -82,27 +81,24 @@ struct WritingStyleWorkspaceView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 0) {
-                WeijiHairline()
-                Group {
-                    if let status = style.status {
-                        ProgressView(status)
-                            .font(Theme.TypeScale.body)
-                            .foregroundStyle(Theme.ink2)
-                    } else if style.loading {
-                        ProgressView("正在载入写作风格")
-                    } else if !style.rules.isEmpty {
-                        MarkdownBlockView(text: style.rules)
-                    } else if style.loaded && !style.generating {
-                        Text("暂无写作规则")
-                            .font(Theme.TypeScale.body)
-                            .foregroundStyle(Theme.ink2)
-                    }
+            Group {
+                if let status = style.status {
+                    ProgressView(status)
+                        .font(Theme.TypeScale.body)
+                        .foregroundStyle(Theme.ink2)
+                } else if style.loading {
+                    ProgressView("正在载入写作风格")
+                } else if !style.rules.isEmpty {
+                    MarkdownBlockView(text: style.rules)
+                } else if style.loaded && !style.generating {
+                    Text("暂无写作规则")
+                        .font(Theme.TypeScale.body)
+                        .foregroundStyle(Theme.ink2)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 14)
-                WeijiHairline()
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 4)
 
             actionsLayout {
                 Button("编辑规则") { rules = style.rules; sheet = .rules }
@@ -262,11 +258,11 @@ struct WritingStyleWorkspaceView: View {
                         let excerpt = anchors.first { $0.id == id }?.excerpt
                             ?? store.notesById[id].flatMap { Note.extractOriginalWriting(from: $0) }
                             ?? style.suggestions.first { $0.id == id }?.excerpt
-                        if idx > 0 { WeijiHairline(leadingInset: 14) }
-                        HStack(alignment: .center, spacing: 10) {
-                            Rectangle()
+                        if idx > 0 { WeijiHairline(leadingInset: 16) }
+                        HStack(alignment: .center, spacing: 12) {
+                            Capsule()
                                 .fill(Theme.quoteBar)
-                                .frame(width: 1.5)
+                                .frame(width: 2)
                                 .padding(.vertical, 4)
                                 .accessibilityHidden(true)
                             Text(missing.contains(id) ? "原句已不可用" : excerpt ?? "原句不可用")
@@ -279,9 +275,9 @@ struct WritingStyleWorkspaceView: View {
                             }
                             .disabled(!canEdit)
                         }
-                        .padding(.leading, 14)
+                        .padding(.leading, 16)
                         .padding(.trailing, 4)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 12)
                     }
                 }
             }

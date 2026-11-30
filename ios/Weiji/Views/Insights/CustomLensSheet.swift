@@ -23,7 +23,7 @@ struct CustomLensSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 20) {
                     WeijiFieldBox("名称") {
                         TextField("例如：月度复盘", text: $input.name)
                     }
@@ -47,8 +47,8 @@ struct CustomLensSheet: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 28)
+                .padding(.top, 20)
+                .padding(.bottom, 32)
                 .frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }

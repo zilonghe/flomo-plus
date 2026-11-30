@@ -150,7 +150,7 @@ struct SpaceSwitcher: View {
     let store: AppStore
 
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 20) {
             item("笔记", .notes)
             item("AI", .ai)
         }
@@ -161,22 +161,22 @@ struct SpaceSwitcher: View {
         let selected = store.tab == tab
         if selected {
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Theme.ink)
                 .fixedSize()
                 .minTouchTarget()
                 .overlay(alignment: .bottom) {
-                    Rectangle()
+                    Capsule()
                         .fill(Theme.ink)
-                        .frame(height: 1.5)
-                        .padding(.horizontal, 6)
-                        .offset(y: -6)
+                        .frame(height: 2)
+                        .padding(.horizontal, 4)
+                        .offset(y: -4)
                 }
                 .accessibilityAddTraits(.isSelected)
         } else {
             Button { store.tab = tab } label: {
                 Text(title)
-                    .font(.subheadline.weight(.regular))
+                    .font(.body.weight(.regular))
                     .foregroundStyle(Theme.ink2)
                     .fixedSize()
                     .minTouchTarget()
@@ -237,9 +237,9 @@ struct SideDrawer<DrawerContent: View>: ViewModifier {
                                 .clipped()
                                 .background {
                                     // Large drawer panels stay strictly opaque to prevent translucency bleed.
-                                    UnevenRoundedRectangle(bottomTrailingRadius: 16, topTrailingRadius: 16)
+                                    UnevenRoundedRectangle(bottomTrailingRadius: 24, topTrailingRadius: 24)
                                         .fill(Theme.canvas)
-                                        .shadow(color: .black.opacity(0.18), radius: 18, x: 4)
+                                        .shadow(color: .black.opacity(0.16), radius: 24, x: 4)
                                         .ignoresSafeArea()
                                 }
                                 .accessibilityAddTraits(.isModal)

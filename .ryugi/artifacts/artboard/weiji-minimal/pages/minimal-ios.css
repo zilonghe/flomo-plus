@@ -1,7 +1,41 @@
-/* Weiji Architectural Paper-Ink Minimalism — iOS Styles
- * Tight editorial geometry: 10px group surfaces, 8px controls (6px inner), zero text pills, zero box-in-box.
- * Warm Paper & Deep Ink (#FAF8F4 / #1C1B19) | Charcoal Paper & Rice Ink (#151514 / #E8E5DE)
+/* Weiji Apple-Clean Minimalism — iOS Styles
+ * Pure neutral light (#FFFFFF / #F5F5F7) & OLED dark (#000000 / #1C1C1E), single deep pine accent (#1B4D3E / #90D4B4).
+ * Strict 4px grid, size-scaled iOS 26 radii (16px groups, 12px controls, 8px inner), zero card borders, zero box-in-box.
  */
+:root {
+  --color-bg: #FFFFFF;
+  --color-surface: #F5F5F7;
+  --color-fill: #EBEBF0;
+  --color-elevated-seg: #FFFFFF;
+  --color-text: #181818;
+  --color-text-secondary: #525256;
+  --color-text-tertiary: #525256;
+  --color-inverse-bg: #181818;
+  --color-inverse-text: #FFFFFF;
+  --color-separator: rgba(24, 24, 24, 0.08);
+  --color-quote-bar: rgba(24, 24, 24, 0.22);
+  --color-scrim: rgba(0, 0, 0, 0.28);
+  --color-accent: #1B4D3E;
+  --color-on-accent: #FFFFFF;
+  --color-danger: #9A1C1C;
+}
+[data-appearance="dark"] {
+  --color-bg: #000000;
+  --color-surface: #1C1C1E;
+  --color-fill: #2C2C2E;
+  --color-elevated-seg: #2C2C2E;
+  --color-text: #F5F5F7;
+  --color-text-secondary: #B4B4B8;
+  --color-text-tertiary: #B4B4B8;
+  --color-inverse-bg: #F5F5F7;
+  --color-inverse-text: #000000;
+  --color-separator: rgba(245, 245, 247, 0.14);
+  --color-quote-bar: rgba(245, 245, 247, 0.28);
+  --color-scrim: rgba(0, 0, 0, 0.52);
+  --color-accent: #90D4B4;
+  --color-on-accent: #000000;
+  --color-danger: #FF8A80;
+}
 *, *::before, *::after { box-sizing: border-box; }
 html, body {
   margin: 0;
@@ -144,21 +178,19 @@ html, body {
   background: var(--color-text);
 }
 
-/* Shared Editorial Primitives: Crisp 10px Paper Group, 8px Controls, Zero Nested Boxes */
+/* Shared Editorial Primitives: Borderless 16px Surface Groups, 12px Controls, Zero Nested Boxes */
 .section-kicker {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 4px 8px;
-  font: 500 12px/16px var(--font-body);
-  letter-spacing: 0.04em;
+  font: 600 13px/18px var(--font-body);
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
 }
 .inset-group {
   background: var(--color-surface);
-  border: 1px solid var(--color-separator);
-  border-radius: 10px;
+  border-radius: 16px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -169,8 +201,8 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 50px;
-  padding: 10px 14px;
+  min-height: 52px;
+  padding: 12px 16px;
   color: var(--color-text);
   text-decoration: none;
 }
@@ -178,13 +210,13 @@ html, body {
   content: "";
   position: absolute;
   top: 0;
-  left: 14px;
+  left: 16px;
   right: 0;
   height: 1px;
   background: var(--color-separator);
 }
 .inset-row.has-icon + .inset-row.has-icon::before {
-  left: 48px;
+  left: 52px;
 }
 .inset-row-main {
   display: flex;
@@ -198,15 +230,15 @@ html, body {
   flex: 1;
 }
 .icon-slot {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   display: inline-grid;
   place-items: center;
   color: var(--color-text-secondary);
   flex-shrink: 0;
 }
 .row-title {
-  font: 500 15px/21px var(--font-body);
+  font: 400 16px/22px var(--font-body);
   color: var(--color-text);
 }
 .row-sub {
@@ -236,27 +268,26 @@ html, body {
   color: var(--color-text-secondary);
 }
 
-/* Crisp 8px Segmented Control (6px inner) */
+/* Elevated Apple-Style 12px Segmented Control (8px inner thumb) */
 .paper-seg {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 8px;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
   background: var(--color-surface);
-  border: 1px solid var(--color-separator);
 }
 .paper-seg button,
 .paper-seg a,
 .paper-seg .seg-item {
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--color-text-secondary);
-  font: 500 14px/18px var(--font-body);
+  font: 400 14px/18px var(--font-body);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -267,12 +298,18 @@ html, body {
 .paper-seg [aria-pressed="true"],
 .paper-seg [aria-current="page"],
 .paper-seg .seg-item.on {
-  background: var(--color-inverse-bg);
-  color: var(--color-inverse-text);
+  background: var(--color-elevated-seg);
+  color: var(--color-text);
   font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+[data-appearance="dark"] .paper-seg [aria-pressed="true"],
+[data-appearance="dark"] .paper-seg [aria-current="page"],
+[data-appearance="dark"] .paper-seg .seg-item.on {
+  box-shadow: none;
 }
 
-/* Crisp 8px Buttons */
+/* Borderless 12px Buttons */
 .btn-primary {
   display: inline-flex;
   align-items: center;
@@ -281,7 +318,7 @@ html, body {
   min-height: 44px;
   padding: 0 16px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--color-inverse-bg);
   color: var(--color-inverse-text);
   font: 600 14px/20px var(--font-body);
@@ -294,8 +331,8 @@ html, body {
   gap: 6px;
   min-height: 44px;
   padding: 0 16px;
-  border: 1px solid var(--color-separator);
-  border-radius: 8px;
+  border: 0;
+  border-radius: 12px;
   background: var(--color-surface);
   color: var(--color-text);
   font: 500 14px/20px var(--font-body);
@@ -401,14 +438,13 @@ html, body {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
 }
 
-/* Search & active filter bar (crisp 8px surface) */
+/* Search & active filter bar (borderless 12px surface) */
 .pull-search {
-  margin: 6px 20px 8px;
+  margin: 8px 20px 8px;
   height: 40px;
-  padding: 0 12px;
-  border-radius: 8px;
+  padding: 0 16px;
+  border-radius: 12px;
   background: var(--color-surface);
-  border: 1px solid var(--color-separator);
   color: var(--color-text-secondary);
   display: flex;
   align-items: center;
@@ -418,11 +454,10 @@ html, body {
 }
 .active-filter-banner {
   margin: 0 20px 8px;
-  min-height: 38px;
-  padding: 0 12px;
-  border-radius: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 12px;
   background: var(--color-surface);
-  border: 1px solid var(--color-separator);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -436,9 +471,8 @@ html, body {
 .note-alert {
   margin-top: 8px;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--color-surface);
-  border: 1px solid var(--color-separator);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -484,10 +518,10 @@ html, body {
   height: 100%;
   background: var(--color-bg);
   border-right: 1px solid var(--color-separator);
-  border-radius: 0 16px 16px 0;
+  border-radius: 0 24px 24px 0;
   display: flex;
   flex-direction: column;
-  padding: 8px 16px 32px;
+  padding: 8px 20px 32px;
 }
 .drawer-head {
   display: flex;
@@ -556,8 +590,7 @@ html, body {
 }
 .related-list {
   background: var(--color-surface);
-  border: 1px solid var(--color-separator);
-  border-radius: 10px;
+  border-radius: 16px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -643,12 +676,11 @@ html, body {
 .msg-user {
   align-self: flex-end;
   max-width: 82%;
-  padding: 10px 14px;
-  border-radius: 10px;
+  padding: 12px 16px;
+  border-radius: 16px;
   background: var(--color-surface);
-  border: 1px solid var(--color-separator);
   color: var(--color-text);
-  font: 400 15px/23px var(--font-body);
+  font: 400 16px/24px var(--font-body);
 }
 .msg-ref-row {
   align-self: flex-start;
@@ -678,10 +710,9 @@ html, body {
 }
 .cite-card {
   flex: 0 0 176px;
-  padding: 10px 12px;
-  border-radius: 8px;
+  padding: 12px;
+  border-radius: 12px;
   background: var(--color-surface);
-  border: 1px solid var(--color-separator);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -727,16 +758,15 @@ html, body {
 .ai-input-dock {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 46px;
-  padding: 5px 6px 5px 8px;
-  border-radius: 10px;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 20px;
   background: var(--color-surface);
-  border: 1px solid var(--color-separator);
 }
 .dock-at-btn {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   display: grid;
   place-items: center;
   color: var(--color-text-secondary);
@@ -751,9 +781,9 @@ html, body {
   text-overflow: ellipsis;
 }
 .send-circle {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
   background: var(--color-accent);
   color: var(--color-on-accent);
   display: grid;
@@ -816,10 +846,10 @@ html, body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  padding: 18px 20px 28px;
+  padding: 20px 20px 32px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 28px;
 }
 
 /* AXL Accessibility scale mode */

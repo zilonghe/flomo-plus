@@ -12,31 +12,32 @@ struct SidebarSheetView: View {
         VStack(spacing: 0) {
             HStack {
                 Text("微记")
-                    .font(.headline.weight(.semibold))
+                    .font(.title3.weight(.bold))
                     .foregroundStyle(Theme.ink)
                 Spacer()
                 IconAction(symbol: "xmark", label: "关闭菜单", id: "notes-menu-close", action: onClose)
                     .foregroundStyle(Theme.ink2)
-                    .padding(.trailing, -10)
+                    .padding(.trailing, -12)
             }
-            .padding(.horizontal, 18)
-            .frame(minHeight: 52)
+            .padding(.horizontal, 20)
+            .frame(minHeight: 56)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 20) {
                     statistics
                     kinds
                     dateFilter
                     if !store.index.tags.isEmpty {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 4) {
                             ForEach(store.index.tags) { node in
                                 TagBranch(node: node, depth: 0, activeTag: store.filter.tag, filter: applyTag)
                             }
                         }
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 20)
+                .padding(.horizontal, 20)
+                .padding(.top, 4)
+                .padding(.bottom, 24)
             }
             .scrollIndicators(.hidden)
 
@@ -46,10 +47,10 @@ struct SidebarSheetView: View {
                 onClose()
                 store.openSettings()
             } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     WeijiIconSlot("gearshape")
                     Text("设置")
-                        .font(.body.weight(.medium))
+                        .font(.body)
                         .foregroundStyle(Theme.ink)
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -57,8 +58,8 @@ struct SidebarSheetView: View {
                         .foregroundStyle(Theme.ink2)
                         .accessibilityHidden(true)
                 }
-                .padding(.horizontal, 18)
-                .frame(minHeight: 50)
+                .padding(.horizontal, 20)
+                .frame(minHeight: 56)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.weijiRow)
@@ -70,66 +71,62 @@ struct SidebarSheetView: View {
         let days = store.index.heatmap
         let activeDays = Set(store.index.entries.lazy.map(\.day).filter { !$0.isEmpty }).count
         let peak = max(1, days.map(\.count).max() ?? 1)
-        return WeijiInsetGroup {
-            VStack(alignment: .leading, spacing: 0) {
-                Button {
-                    withAnimation(.easeOut(duration: 0.18)) { statsExpanded.toggle() }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text("\(store.index.entries.count) 笔记 · \(store.index.readingCount) 读书 · \(activeDays) 天")
-                            .monospacedDigit()
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 4)
-                        if !statsExpanded && !dynamicTypeSize.isAccessibilitySize {
-                            HStack(spacing: 2.5) {
-                                ForEach(days.suffix(7)) { day in
-                                    RoundedRectangle(cornerRadius: 1.5)
+        return VStack(alignment: .leading, spacing: 12) {
+            Button {
+                withAnimation(.easeOut(duration: 0.18)) { statsExpanded.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Text("\(store.index.entries.count) 笔记 · \(store.index.readingCount) 读书 · \(activeDays) 天")
+                        .monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    if !statsExpanded && !dynamicTypeSize.isAccessibilitySize {
+                        HStack(spacing: 3) {
+                            ForEach(days.suffix(7)) { day in
+                                RoundedRectangle(cornerRadius: 1.5)
+                                    .fill(Theme.heat(level: level(day.count, peak: peak)))
+                                    .frame(width: 5, height: 5)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                    }
+                    Image(systemName: statsExpanded ? "chevron.up" : "chevron.down")
+                        .font(.caption.weight(.medium))
+                        .accessibilityHidden(true)
+                }
+                .font(.footnote)
+                .foregroundStyle(Theme.ink2)
+                .padding(.horizontal, 4)
+                .minTapHeight()
+            }
+            .buttonStyle(.weijiRow(radius: Theme.Radius.inner))
+            .accessibilityIdentifier("sidebar-stats-toggle")
+            .accessibilityValue(statsExpanded ? "已展开" : "已收起")
+
+            if statsExpanded {
+                VStack(alignment: .leading, spacing: 8) {
+                    let columns = stride(from: 0, to: days.count, by: 7).map { Array(days[$0..<min($0 + 7, days.count)]) }
+                    HStack(alignment: .top, spacing: 4) {
+                        ForEach(columns.indices, id: \.self) { column in
+                            VStack(spacing: 4) {
+                                ForEach(columns[column]) { day in
+                                    RoundedRectangle(cornerRadius: 2.5)
                                         .fill(Theme.heat(level: level(day.count, peak: peak)))
-                                        .frame(width: 5, height: 5)
-                                }
-                            }
-                            .accessibilityHidden(true)
-                        }
-                        Image(systemName: statsExpanded ? "chevron.up" : "chevron.down")
-                            .font(.caption.weight(.medium))
-                            .accessibilityHidden(true)
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(Theme.ink2)
-                    .padding(.horizontal, 12)
-                    .minTapHeight()
-                }
-                .buttonStyle(.weijiRow)
-                .accessibilityIdentifier("sidebar-stats-toggle")
-                .accessibilityValue(statsExpanded ? "已展开" : "已收起")
-
-                if statsExpanded {
-                    WeijiHairline(leadingInset: 12)
-                    VStack(alignment: .leading, spacing: 8) {
-                        let columns = stride(from: 0, to: days.count, by: 7).map { Array(days[$0..<min($0 + 7, days.count)]) }
-                        HStack(alignment: .top, spacing: 4) {
-                            ForEach(columns.indices, id: \.self) { column in
-                                VStack(spacing: 4) {
-                                    ForEach(columns[column]) { day in
-                                        RoundedRectangle(cornerRadius: 2.5)
-                                            .fill(Theme.heat(level: level(day.count, peak: peak)))
-                                            .aspectRatio(1, contentMode: .fit)
-                                    }
+                                        .aspectRatio(1, contentMode: .fit)
                                 }
                             }
                         }
-                        .frame(maxWidth: .infinity)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("近 12 周有 \(days.filter { $0.count > 0 }.count) 天记录")
-
-                        Text("近 12 周")
-                            .font(.caption)
-                            .tracking(0.5)
-                            .foregroundStyle(Theme.ink2)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("近 12 周有 \(days.filter { $0.count > 0 }.count) 天记录")
+
+                    Text("近 12 周")
+                        .font(.caption)
+                        .foregroundStyle(Theme.ink2)
                 }
+                .padding(12)
+                .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
             }
         }
     }

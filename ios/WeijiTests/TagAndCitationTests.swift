@@ -142,14 +142,14 @@ final class TagAndCitationTests: XCTestCase {
     private func assertThemeContrast(_ contrast: UIAccessibilityContrast) {
         let pairs: [(String, Color, Color)] = [
             ("ink on canvas", Theme.ink, Theme.canvas), ("ink on paper", Theme.ink, Theme.paper),
-            ("ink on subtle", Theme.ink, Theme.subtle),
+            ("ink on subtle", Theme.ink, Theme.subtle), ("ink on elevatedSegment", Theme.ink, Theme.elevatedSegment),
             ("ink2 on canvas", Theme.ink2, Theme.canvas), ("ink2 on paper", Theme.ink2, Theme.paper),
             ("ink3 on canvas", Theme.ink3, Theme.canvas), ("ink3 on paper", Theme.ink3, Theme.paper),
             ("active on canvas", Theme.active, Theme.canvas), ("active on paper", Theme.active, Theme.paper),
             ("active on subtle", Theme.active, Theme.subtle),
             ("white on accent", .white, Theme.accent),
             ("inverse text on inverse fill", Theme.inverseText, Theme.inverseBg),
-            ("danger on canvas", Theme.danger, Theme.canvas),
+            ("danger on canvas", Theme.danger, Theme.canvas), ("danger on paper", Theme.danger, Theme.paper),
         ]
         for style: UIUserInterfaceStyle in [.light, .dark] {
             let traits = UITraitCollection {
@@ -258,9 +258,9 @@ final class TagAndCitationTests: XCTestCase {
 
     @MainActor
     func testEditorialPrimitivesAndViewsRenderAcrossTraitsWithoutBlindTest() throws {
-        XCTAssertEqual(Theme.Radius.group, 10)
-        XCTAssertEqual(Theme.Radius.control, 8)
-        XCTAssertEqual(Theme.Radius.inner, 6)
+        XCTAssertEqual(Theme.Radius.group, 16)
+        XCTAssertEqual(Theme.Radius.control, 12)
+        XCTAssertEqual(Theme.Radius.inner, 8)
         XCTAssertEqual(Set(AppearanceMode.allCases.map(\.symbol)).count, AppearanceMode.allCases.count)
 
         let suite = "weiji.tests.editorial-ui.\(UUID().uuidString)"

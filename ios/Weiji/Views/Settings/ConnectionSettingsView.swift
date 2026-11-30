@@ -82,16 +82,16 @@ struct ConnectionSettingsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 28) {
                     accountIdentityCard(interactive: true)
 
                     WeijiInsetGroup {
                         settingNavRow("AI", symbol: "cpu", destination: .ai)
-                        WeijiHairline(leadingInset: 48)
+                        WeijiHairline(leadingInset: 52)
                         settingNavRow("数据", symbol: "externaldrive", destination: .data)
                     }
 
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 12) {
                         WeijiSectionKicker("外观")
                         WeijiSegmentedControl(
                             options: AppearanceMode.allCases,
@@ -105,8 +105,8 @@ struct ConnectionSettingsView: View {
                     .accessibilityLabel("外观")
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 28)
+                .padding(.top, 20)
+                .padding(.bottom, 32)
                 .frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
@@ -141,23 +141,19 @@ struct ConnectionSettingsView: View {
     private func accountIdentityCard(interactive: Bool) -> some View {
         let row = HStack(spacing: 12) {
             Text(monogram)
-                .font(.subheadline.weight(.semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Theme.ink)
-                .frame(width: 38, height: 38)
-                .background(Theme.subtle, in: .rect(cornerRadius: Theme.Radius.control))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Theme.Radius.control)
-                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
-                }
+                .frame(width: 40, height: 40)
+                .background(Theme.subtle, in: Circle())
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(displayName)
-                    .font(.body.weight(.medium))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                 if !serverHost.isEmpty {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         Circle()
                             .fill(store.isOffline ? Theme.ink2 : Theme.active)
                             .frame(width: 6, height: 6)
@@ -179,9 +175,9 @@ struct ConnectionSettingsView: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(minHeight: 62)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
+        .frame(minHeight: 72)
         .contentShape(Rectangle())
 
         WeijiInsetGroup {
@@ -199,7 +195,7 @@ struct ConnectionSettingsView: View {
             HStack(spacing: 12) {
                 WeijiIconSlot(symbol)
                 Text(title)
-                    .font(.body.weight(.medium))
+                    .font(.body)
                     .foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
                 if let value, !value.isEmpty {
@@ -213,8 +209,8 @@ struct ConnectionSettingsView: View {
                     .foregroundStyle(Theme.ink2)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 50)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 52)
             .contentShape(Rectangle())
         }
         .buttonStyle(.weijiRow)
@@ -302,9 +298,9 @@ struct ConnectionSettingsView: View {
 
     private var ai: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 28) {
                 if store.identity?.codexAvailable == true {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 12) {
                         WeijiSectionKicker("模型来源")
                         WeijiSegmentedControl(
                             options: AIProvider.allCases,
@@ -320,7 +316,7 @@ struct ConnectionSettingsView: View {
                         HStack(spacing: 12) {
                             WeijiIconSlot("cpu")
                             Text("默认模型")
-                                .font(.body.weight(.medium))
+                                .font(.body)
                                 .foregroundStyle(Theme.ink)
                             Spacer(minLength: 8)
                             Text(modelTitle)
@@ -332,20 +328,20 @@ struct ConnectionSettingsView: View {
                                 .foregroundStyle(Theme.ink2)
                                 .accessibilityHidden(true)
                         }
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 50)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 52)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.weijiRow)
 
-                    WeijiHairline(leadingInset: 48)
+                    WeijiHairline(leadingInset: 52)
                     settingNavRow("个人画像", symbol: "person.text.rectangle", destination: .profile)
-                    WeijiHairline(leadingInset: 48)
+                    WeijiHairline(leadingInset: 52)
                     settingNavRow("写作风格", symbol: "pencil.line", destination: .writingStyle)
                 }
 
                 if store.options.provider == .openai {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 12) {
                         WeijiFieldBox("OpenAI API Key") {
                             SecureField("sk-...", text: $apiKey)
                                 .textInputAutocapitalization(.never)
@@ -362,8 +358,8 @@ struct ConnectionSettingsView: View {
                 InlineError(message: aiError)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 18)
-            .padding(.bottom, 28)
+            .padding(.top, 20)
+            .padding(.bottom, 32)
             .frame(maxWidth: 640, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
@@ -473,7 +469,7 @@ struct ConnectionSettingsView: View {
                     emptyRow("当前服务不支持漫步偏好")
                 } else if let api = store.api, store.walk.feedbackLoaded, !store.walk.feedback.isEmpty {
                     ForEach(Array(store.walk.feedback.enumerated()), id: \.element.id) { idx, item in
-                        if idx > 0 { WeijiHairline(leadingInset: 48) }
+                        if idx > 0 { WeijiHairline(leadingInset: 52) }
                         HStack(spacing: 12) {
                             WeijiIconSlot(feedbackSymbol(item.kind))
                             Text(item.label)
@@ -491,8 +487,8 @@ struct ConnectionSettingsView: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel("恢复：\(item.label)")
                         }
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 50)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 52)
                     }
                     WeijiHairline()
                     Button(role: .destructive) {
@@ -501,7 +497,7 @@ struct ConnectionSettingsView: View {
                         Text("清空全部")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(Theme.danger)
-                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .frame(maxWidth: .infinity, minHeight: 48)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.weijiRow)

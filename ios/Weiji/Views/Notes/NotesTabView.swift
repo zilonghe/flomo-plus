@@ -44,8 +44,8 @@ struct NotesTabView: View {
             IconAction(symbol: "shuffle", label: "随机读", id: "notes-random-walk-button") { store.openRandomRead() }
                 .disabled(store.api == nil || store.index.entries.isEmpty)
         }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 50)
+        .padding(.horizontal, 16)
+        .frame(minHeight: 52)
         .accessibilityAction(named: Text("搜索")) { searchPresented = true }
     }
 
@@ -143,15 +143,11 @@ private struct NotesList: View {
                         .foregroundStyle(Theme.ink2)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 12)
-                .frame(minHeight: 38)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 40)
                 .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Theme.Radius.control)
-                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
-                }
                 .padding(.horizontal, 20)
-                .padding(.top, 6)
+                .padding(.top, 8)
             }
             if store.filter != NoteFilter() { filterLine }
             InlineError(message: store.error).padding(.horizontal, 24)
@@ -173,9 +169,9 @@ private struct NotesList: View {
                 .map { formatter.string(from: $0) } ?? String(note.createdAt.prefix(10))
         }
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 40) {
+            LazyVStack(alignment: .leading, spacing: 36) {
                 if notes.isEmpty && !store.syncing {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 12) {
                         Image(systemName: "doc.text")
                             .font(.title3)
                             .foregroundStyle(Theme.ink2)
@@ -185,16 +181,15 @@ private struct NotesList: View {
                             .foregroundStyle(Theme.ink2)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 72)
+                    .padding(.top, 80)
                 }
                 ForEach(grouped.keys.sorted(by: >), id: \.self) { day in
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 16) {
                         Text(dayTitle(day, formatter: formatter, calendar: calendar))
                             .font(.footnote.weight(.semibold))
-                            .tracking(0.5)
                             .foregroundStyle(Theme.ink2)
                             .accessibilityAddTraits(.isHeader)
-                        LazyVStack(alignment: .leading, spacing: 20) {
+                        LazyVStack(alignment: .leading, spacing: 24) {
                             ForEach(grouped[day] ?? []) { note in
                                 let timeText = (iso.date(from: note.createdAt) ?? seconds.date(from: note.createdAt))
                                     .map { timeFormatter.string(from: $0) }
@@ -202,13 +197,13 @@ private struct NotesList: View {
                                     Task { await store.openNote(note.id, from: .notes) }
                                 } label: {
                                     NoteCardContent(note: note, timeText: timeText)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 6)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .minTapHeight()
                                 }
                                 .buttonStyle(.weijiRow(radius: Theme.Radius.control))
-                                .padding(.horizontal, -8)
+                                .padding(.horizontal, -12)
                                 .environment(\.openURL, OpenURLAction { url in
                                     guard let tag = TagParser.tagPath(from: url) else { return .systemAction }
                                     store.openTag(tag)
@@ -223,7 +218,7 @@ private struct NotesList: View {
                 }
             }
             .frame(maxWidth: 640).padding(.horizontal, 24)
-            .padding(.top, 16).padding(.bottom, 96)
+            .padding(.top, 20).padding(.bottom, 96)
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
@@ -288,16 +283,12 @@ private struct NotesList: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.leading, 12)
+        .padding(.leading, 16)
         .padding(.trailing, 4)
-        .frame(minHeight: 40)
+        .frame(minHeight: 44)
         .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
-        .overlay {
-            RoundedRectangle(cornerRadius: Theme.Radius.control)
-                .strokeBorder(Theme.hairline, lineWidth: 0.5)
-        }
         .padding(.horizontal, 20)
-        .padding(.top, 6)
+        .padding(.top, 8)
     }
 }
 
@@ -312,24 +303,23 @@ struct NoteCardContent: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(Self.highlightingTags(note.body, linkTags: true))
-                .font(.callout).foregroundStyle(Theme.ink)
+                .font(.body).foregroundStyle(Theme.ink)
                 .lineSpacing(6).lineLimit(4).multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, note.reading == nil ? 0 : 13)
+                .padding(.leading, note.reading == nil ? 0 : 12)
                 .overlay(alignment: .leading) {
                     if note.reading != nil {
-                        Rectangle().fill(Theme.quoteBar).frame(width: 1.5).accessibilityHidden(true)
+                        Capsule().fill(Theme.quoteBar).frame(width: 2).accessibilityHidden(true)
                     }
                 }
             if let metaLine {
                 Text(metaLine)
-                    .font(.caption)
+                    .font(.footnote)
                     .monospacedDigit()
-                    .tracking(0.3)
                     .foregroundStyle(Theme.ink2)
-                    .padding(.leading, note.reading == nil ? 0 : 13)
+                    .padding(.leading, note.reading == nil ? 0 : 12)
             }
         }
     }

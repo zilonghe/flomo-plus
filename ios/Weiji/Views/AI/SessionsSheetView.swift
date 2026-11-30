@@ -48,20 +48,20 @@ struct SessionsDrawerView: View {
         VStack(spacing: 0) {
             HStack {
                 Text("历史")
-                    .font(.headline.weight(.semibold))
+                    .font(.title3.weight(.bold))
                     .foregroundStyle(Theme.ink)
                 Spacer()
                 IconAction(symbol: "xmark", label: "关闭历史", id: "ai-sessions-close", action: onClose)
                     .foregroundStyle(Theme.ink2)
-                    .padding(.trailing, -10)
+                    .padding(.trailing, -12)
             }
-            .padding(.horizontal, 18)
-            .frame(minHeight: 52)
+            .padding(.horizontal, 20)
+            .frame(minHeight: 56)
 
             ScrollView {
                 timeline
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 20)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 24)
             }
             .scrollIndicators(.hidden)
         }
@@ -168,12 +168,6 @@ struct SessionsDrawerView: View {
             selected ? Theme.paper : Color.clear,
             in: .rect(cornerRadius: Theme.Radius.control)
         )
-        .overlay {
-            if selected {
-                RoundedRectangle(cornerRadius: Theme.Radius.control)
-                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
-            }
-        }
         .accessibilityIdentifier(item.id)
     }
 }

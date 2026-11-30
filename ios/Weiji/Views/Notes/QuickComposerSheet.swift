@@ -62,8 +62,8 @@ struct QuickComposerSheet: View {
                     Button(action: save) {
                         Image(systemName: "arrow.up").font(.body.weight(.semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 34, height: 34)
-                            .background(Theme.accent.opacity(canSave ? 1 : 0.35), in: .rect(cornerRadius: Theme.Radius.control))
+                            .frame(width: 36, height: 36)
+                            .background(Theme.accent.opacity(canSave ? 1 : 0.32), in: Circle())
                             .minTouchTarget()
                     }
                     .buttonStyle(.plain)
@@ -71,7 +71,7 @@ struct QuickComposerSheet: View {
                     .accessibilityLabel("发送")
                     .accessibilityIdentifier("composer-save-button")
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 16)
                 .background(Theme.canvas)
                 .overlay(alignment: .bottom) { WeijiHairline() }
             }
@@ -149,13 +149,9 @@ struct NoteTagAccessoryBar: View {
                                     Text(tag).foregroundStyle(Theme.ink)
                                 }
                                 .font(Theme.TypeScale.meta.weight(.medium))
-                                .padding(.horizontal, 10)
-                                .frame(minHeight: 34)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 36)
                                 .background(Theme.canvas, in: .rect(cornerRadius: Theme.Radius.inner))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: Theme.Radius.inner)
-                                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
-                                }
                                 .minTouchTarget()
                             }
                             .buttonStyle(.plain)

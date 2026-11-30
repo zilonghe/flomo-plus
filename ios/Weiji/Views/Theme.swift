@@ -54,27 +54,28 @@ enum Theme {
         static let meta = Font.system(.footnote)
     }
 
-    /// Tight architectural radii — 10pt group containers, 8pt controls, 6pt inner items.
+    /// Size-scaled architectural radii on a strict 4pt grid aligned with iOS 26.
     enum Radius {
-        static let group: CGFloat = 10
-        static let control: CGFloat = 8
-        static let inner: CGFloat = 6
+        static let group: CGFloat = 16
+        static let control: CGFloat = 12
+        static let inner: CGFloat = 8
     }
 
-    static let canvas = adaptive(light: 0xFAF8F4, dark: 0x151514)
-    static let paper = adaptive(light: 0xF2EFE8, dark: 0x1F1E1C)
-    static let subtle = adaptive(light: 0xEAE6DC, dark: 0x272623)
-    static let ink = adaptive(light: 0x1C1B19, dark: 0xE8E5DE, highLight: 0x11100E, highDark: 0xF5F3EE)
-    static let ink2 = adaptive(light: 0x4E4B45, dark: 0xB0ACA3, highLight: 0x3A3833, highDark: 0xCFCBC3)
+    static let canvas = adaptive(light: 0xFFFFFF, dark: 0x000000)
+    static let paper = adaptive(light: 0xF5F5F7, dark: 0x1C1C1E)
+    static let subtle = adaptive(light: 0xEBEBF0, dark: 0x2C2C2E)
+    static let elevatedSegment = adaptive(light: 0xFFFFFF, dark: 0x2C2C2E)
+    static let ink = adaptive(light: 0x181818, dark: 0xF5F5F7, highLight: 0x000000, highDark: 0xFFFFFF)
+    static let ink2 = adaptive(light: 0x525256, dark: 0xB4B4B8, highLight: 0x3A3A3E, highDark: 0xD4D4D8)
     static let ink3 = ink2
-    static let inverseBg = adaptive(light: 0x1C1B19, dark: 0xE8E5DE)
+    static let inverseBg = adaptive(light: 0x181818, dark: 0xF5F5F7)
     static let inverseText = canvas
-    static let active = adaptive(light: 0x1D4D3A, dark: 0x9AC4AE, highLight: 0x14382A, highDark: 0xB8DEC9)
-    static let accent = adaptive(light: 0x1D4D3A, dark: 0x1F5640, highLight: 0x14382A, highDark: 0x174432)
-    static let danger = adaptive(light: 0x9A2620, dark: 0xF59C95, highLight: 0x7A1A15, highDark: 0xFFB8B2)
+    static let active = adaptive(light: 0x1B4D3E, dark: 0x90D4B4, highLight: 0x12382D, highDark: 0xB4E6CE)
+    static let accent = adaptive(light: 0x1B4D3E, dark: 0x1F5A45, highLight: 0x12382D, highDark: 0x164433)
+    static let danger = adaptive(light: 0x9A1C1C, dark: 0xFF8A80, highLight: 0x7A1212, highDark: 0xFFB4AC)
     static let line = hairline
-    static let hairline = inkAlpha(light: 0.10, dark: 0.12, highLight: 0.24, highDark: 0.28)
-    static let quoteBar = inkAlpha(light: 0.24, dark: 0.28)
+    static let hairline = inkAlpha(light: 0.08, dark: 0.14, highLight: 0.22, highDark: 0.30)
+    static let quoteBar = inkAlpha(light: 0.22, dark: 0.28)
 
     static func heat(level: Int) -> Color {
         let level = min(4, max(0, level))
@@ -150,10 +151,6 @@ struct WeijiInsetGroup<Content: View>: View {
             content()
         }
         .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.group))
-        .overlay {
-            RoundedRectangle(cornerRadius: Theme.Radius.group)
-                .strokeBorder(Theme.hairline, lineWidth: 0.5)
-        }
         .clipShape(.rect(cornerRadius: Theme.Radius.group))
     }
 }
@@ -161,9 +158,11 @@ struct WeijiInsetGroup<Content: View>: View {
 struct WeijiIconSlot: View {
     let symbol: String
     var color: Color = Theme.ink2
-    var font: Font = .subheadline
+    var font: Font? = nil
+    @ScaledMetric(relativeTo: .body) private var slotSize: CGFloat = 24
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 18
 
-    init(_ symbol: String, color: Color = Theme.ink2, font: Font = .subheadline) {
+    init(_ symbol: String, color: Color = Theme.ink2, font: Font? = nil) {
         self.symbol = symbol
         self.color = color
         self.font = font
@@ -171,9 +170,9 @@ struct WeijiIconSlot: View {
 
     var body: some View {
         Image(systemName: symbol)
-            .font(font)
+            .font(font ?? .system(size: iconSize, weight: .regular))
             .foregroundStyle(color)
-            .frame(width: 22, height: 22)
+            .frame(width: slotSize, height: slotSize)
             .accessibilityHidden(true)
     }
 }
@@ -190,14 +189,13 @@ struct WeijiSectionKicker: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title)
-                .font(.caption.weight(.medium))
-                .tracking(0.5)
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.ink2)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
             if let trailing, !trailing.isEmpty {
                 Text(trailing)
-                    .font(.caption)
+                    .font(.footnote)
                     .monospacedDigit()
                     .foregroundStyle(Theme.ink2)
             }
@@ -216,24 +214,20 @@ struct WeijiFieldBox<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             if let label {
                 Text(label)
-                    .font(.caption.weight(.medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Theme.ink2)
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, 4)
             }
             content()
-                .font(.subheadline)
+                .font(.body)
                 .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Theme.Radius.control)
-                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
-                }
         }
     }
 }
@@ -244,48 +238,52 @@ struct WeijiSegmentedControl<Option: Identifiable & Hashable>: View {
     let title: (Option) -> String
     var symbol: ((Option) -> String?)? = nil
     let onSelect: (Option) -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 ForEach(options) { option in
                     segmentButton(option, expand: true)
                 }
             }
-            VStack(spacing: 3) {
+            VStack(spacing: 4) {
                 ForEach(options) { option in
                     segmentButton(option, expand: true)
                 }
             }
         }
-        .padding(3)
+        .padding(4)
         .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
-        .overlay {
-            RoundedRectangle(cornerRadius: Theme.Radius.control)
-                .strokeBorder(Theme.hairline, lineWidth: 0.5)
-        }
     }
 
     private func segmentButton(_ option: Option, expand: Bool) -> some View {
         let selected = option == selection
         return Button { onSelect(option) } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 if let icon = symbol?(option) {
                     Image(systemName: icon)
-                        .font(.caption.weight(.medium))
+                        .font(.footnote.weight(selected ? .semibold : .regular))
                         .accessibilityHidden(true)
                 }
                 Text(title(option))
-                    .font(.subheadline.weight(selected ? .semibold : .medium))
+                    .font(.subheadline.weight(selected ? .semibold : .regular))
                     .fixedSize(horizontal: true, vertical: false)
             }
-            .foregroundStyle(selected ? Theme.inverseText : Theme.ink2)
-            .padding(.horizontal, 10)
+            .foregroundStyle(selected ? Theme.ink : Theme.ink2)
+            .padding(.horizontal, 12)
             .frame(maxWidth: expand ? .infinity : nil, minHeight: 44)
-            .background(
-                selected ? Theme.inverseBg : Color.clear,
-                in: .rect(cornerRadius: Theme.Radius.inner)
-            )
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: Theme.Radius.inner)
+                        .fill(Theme.elevatedSegment)
+                        .shadow(
+                            color: colorScheme == .light ? .black.opacity(0.06) : .clear,
+                            radius: 3,
+                            y: 1
+                        )
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -374,10 +372,6 @@ struct WeijiSecondaryButtonStyle: ButtonStyle {
                 configuration.isPressed ? Theme.subtle : Theme.paper,
                 in: .rect(cornerRadius: Theme.Radius.control)
             )
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.Radius.control)
-                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
-            }
             .minTouchTarget()
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
@@ -392,15 +386,11 @@ struct WeijiDangerButtonStyle: ButtonStyle {
             .font(.subheadline.weight(.medium))
             .foregroundStyle(Theme.danger.opacity(isEnabled ? 1 : 0.35))
             .padding(.horizontal, 16)
-            .frame(maxWidth: wide ? .infinity : nil, minHeight: 44)
+            .frame(maxWidth: wide ? .infinity : nil, minHeight: 48)
             .background(
-                configuration.isPressed ? Theme.paper : Color.clear,
+                configuration.isPressed ? Theme.subtle : Theme.paper,
                 in: .rect(cornerRadius: Theme.Radius.control)
             )
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.Radius.control)
-                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
-            }
             .minTouchTarget()
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
