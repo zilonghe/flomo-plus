@@ -221,7 +221,7 @@ html, body {
 
 .related-grid article { position: relative; padding-right: 36px; }
 .related-grid .walk-dismiss { position: absolute; right: 0; bottom: 0; min-width: 36px; }
-.walk-dismiss, .walk-undo button {
+.reader-nav-action, .walk-dismiss, .walk-undo button {
   min-height: 48px;
   min-width: 48px;
   padding: 0 8px;

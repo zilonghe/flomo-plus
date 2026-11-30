@@ -1124,6 +1124,8 @@ function closeNote(force = false) {
   renderWalkNotice();
   state.noteID = null;
   state.editRevision = null;
+  $('delete-confirm').hidden = true;
+  setUtilityMenu('reader-options', false);
   $('note-dialog').close();
   document.body.classList.remove('reading-note');
   reader.opener?.focus({ preventScroll: true });
@@ -1145,6 +1147,19 @@ function readerBack() {
   closeNote(true);
 }
 
+function syncReaderClose() {
+  const close = $('reader-nav-leading').querySelector('[data-action="reader-close"]');
+  const hasLiveBack = reader.stack.some(entry => state.notes.has(entry.id));
+  const shouldHide = state.editRevision !== null || !hasLiveBack;
+  const hadFocus = document.activeElement === close;
+  close.hidden = shouldHide;
+  if (shouldHide && hadFocus) focusReaderBack();
+}
+
+function focusReaderBack() {
+  $('reader-nav-leading').querySelector('[data-action="reader-back"]').focus({ preventScroll: true });
+}
+
 function renderDetail() {
   const note = state.notes.get(state.noteID);
   if (!note) return;
@@ -1162,6 +1177,7 @@ function renderDetail() {
   back.setAttribute('aria-label', editing ? '取消编辑' : '返回');
   $('note-dialog').querySelector('[data-action="reader-shuffle"]').hidden = !reader.random;
   renderWalkNotice();
+  syncReaderClose();
 }
 
 function toggleEdit(enabled) {
@@ -2505,6 +2521,7 @@ function syncReaderNotes() {
   if (stack.at(-1)?.id === state.noteID) stack.pop();
   reader.stack = stack;
   renderReaderRelated();
+  syncReaderClose();
 }
 
 function shuffleReader(random = false) {
@@ -4594,6 +4611,7 @@ const actions = {
     if (walkFeedback.items.length) void mutateWalkFeedback({ clear: true });
   },
   'reader-back': readerBack,
+  'reader-close': () => closeNote(),
   'reader-options': () => setUtilityMenu('reader-options', $('reader-options').hidden),
   'copy-note': () => {
     const note = state.notes.get(state.noteID);
@@ -4797,11 +4815,25 @@ $('tag-suggest').addEventListener('mousedown', (event) => {
   event.preventDefault();
 });
 
-$('note-dialog').addEventListener('cancel', event => {
+function cancelReader(event) {
   event.preventDefault();
+  event.stopPropagation();
+  if (state.detailWorking) return;
   if (!$('reader-options').hidden) setUtilityMenu('reader-options', false, true);
-  else if (!$('delete-confirm').hidden) $('delete-confirm').hidden = true;
-  else readerBack();
+  else if (!$('delete-confirm').hidden) {
+    $('delete-confirm').hidden = true;
+    focusReaderBack();
+  } else if (state.editRevision !== null) {
+    if (mayCloseNote()) {
+      toggleEdit(false);
+      if ($('note-dialog').open) focusReaderBack();
+    }
+  } else closeNote();
+}
+$('note-dialog').addEventListener('cancel', cancelReader);
+// A native dialog cancel can be non-cancelable after a previous Escape.
+$('note-dialog').addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) cancelReader(event);
 });
 $('import-dialog').addEventListener('cancel', (event) => {
   if (state.importWorking || state.wereadImport?.saving) event.preventDefault();

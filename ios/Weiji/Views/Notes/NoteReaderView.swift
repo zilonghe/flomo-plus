@@ -29,17 +29,22 @@ struct NoteReaderView: View {
 
     @State private var displayedNote: Note
     @State private var readerVisit = UUID()
-    @State private var backStack = NoteReaderStack()
+    @State private var backStack: NoteReaderStack
     private var isRandomMode: Bool { source == .walk }
     @ScaledMetric(relativeTo: .body) private var readerFontSize: CGFloat = 20
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var shuffleMessage: String?
 
-    init(store: AppStore, note: Note, source: DetailSource) {
+    init(store: AppStore, note: Note, source: DetailSource, initialBackStack: NoteReaderStack = NoteReaderStack()) {
         self.store = store
         self.source = source
         _displayedNote = State(initialValue: note)
+        _backStack = State(initialValue: initialBackStack)
+    }
+
+    static func leadingControls(isEditing: Bool, hasLiveBack: Bool) -> (showBack: Bool, showClose: Bool) {
+        (hasLiveBack && !isEditing, !isEditing)
     }
     @Environment(\.dismiss) private var dismiss
     @State private var draft: NoteDraft?
@@ -284,26 +289,20 @@ struct NoteReaderView: View {
                     .disabled(saving || draft.conflict || draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityIdentifier("detail-save-button")
             } else {
-                if !backStack.hasLiveEntry(in: store.notesById) {
-                    IconAction(symbol: "xmark", label: "关闭", id: "detail-close-button") { dismiss() }
-                        .disabled(saving)
-                } else {
-                    Button {
+                let controls = Self.leadingControls(isEditing: false, hasLiveBack: backStack.hasLiveEntry(in: store.notesById))
+                if controls.showBack {
+                    IconAction(symbol: "chevron.left", label: "上一条", id: "detail-back-button") {
                         if let note = backStack.popLive(in: store.notesById) {
                             navigate(to: note, push: false)
                         } else {
                             dismiss()
                         }
-                    } label: {
-                        ViewThatFits(in: .horizontal) {
-                            Label("返回", systemImage: "chevron.left").fixedSize()
-                            Image(systemName: "chevron.left")
-                        }
-                        .foregroundStyle(Theme.ink).minTouchTarget()
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("返回")
                     .disabled(saving)
+                }
+                if controls.showClose {
+                    IconAction(symbol: "xmark", label: "关闭", id: "detail-close-button") { dismiss() }
+                        .disabled(saving)
                 }
                 Spacer(minLength: 0)
                 if isRandomMode {

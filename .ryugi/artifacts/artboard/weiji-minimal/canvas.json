@@ -94,7 +94,7 @@
       "y": 260,
       "w": 402,
       "h": 874,
-      "title": "04 随机读 · 换一条后不显示上次反馈",
+      "title": "04 随机读 · 上一条与直接关闭",
       "props": {
         "mode": "walk",
         "showFeedback": false
@@ -302,7 +302,7 @@
       "y": 1240,
       "w": 375,
       "h": 812,
-      "title": "05 Web 375px · 相关笔记反馈与撤销",
+      "title": "05 Web 375px · 多跳阅读与直接关闭",
       "props": { "mode": "reader" }
     },
     "web-mobile-walk-settings": {
@@ -361,7 +361,7 @@
       "y": 260,
       "w": 1280,
       "h": 800,
-      "title": "02 Web 全文阅读 / 随机读（合一页）"
+      "title": "02 Web 全文阅读 · 多跳与直接关闭"
     },
     "web-ai": {
       "file": "pages/web/ai.html",

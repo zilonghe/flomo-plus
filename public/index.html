@@ -257,7 +257,10 @@
   <dialog id="note-dialog" class="dialog note-dialog" aria-labelledby="dialog-note-title">
     <header class="top-nav reader-nav">
       <h2 id="dialog-note-title" class="sr-only">笔记</h2>
-      <button type="button" data-action="reader-back" aria-label="返回">← 返回</button>
+      <div class="top-actions" id="reader-nav-leading">
+        <button type="button" data-action="reader-back" aria-label="返回">← 返回</button>
+        <button type="button" class="icon-button" data-action="reader-close" aria-label="关闭阅读" hidden><svg aria-hidden="true"><use href="#i-close"></use></svg></button>
+      </div>
       <div class="top-actions" id="detail-actions">
         <button type="button" data-action="reader-shuffle" hidden>换一条</button>
         <button type="button" data-action="edit-note">编辑</button>

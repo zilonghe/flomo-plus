@@ -85,7 +85,10 @@
         ['把同步图标拿掉后，列表突然安静下来。', '11月26日'],
       ];
       shell.innerHTML = `
-        <header class="mob-top"><button class="walk-dismiss">← 返回</button><div><button class="walk-dismiss">换一条</button><button class="walk-dismiss">编辑</button></div></header>
+        <header class="mob-top">
+          <div class="web-actions"><button class="reader-nav-action">← 返回</button><button class="reader-nav-action" aria-label="关闭阅读">×</button></div>
+          <div class="web-actions"><button class="reader-nav-action">换一条</button><button class="reader-nav-action">编辑</button><button class="reader-nav-action" aria-label="更多操作">···</button></div>
+        </header>
         <main class="mob-body walk-mobile-reader">
           <div class="day-head">2026年11月26日 · 14:20</div>
           <p class="web-reader-prose">真正的简洁不是删掉必要功能，而是删掉让人分心的解释与装饰。</p>
