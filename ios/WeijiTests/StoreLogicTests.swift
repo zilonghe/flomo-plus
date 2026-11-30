@@ -4,6 +4,67 @@ import os
 
 @MainActor
 final class StoreLogicTests: XCTestCase {
+    func testAppearancePreferenceSurvivesRecreationButTemporaryStoresIgnoreIt() throws {
+        let suite = "weiji.tests.appearance.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = "weiji.appearance"
+        let store = AppStore(defaults: defaults)
+        XCTAssertEqual(store.appearance, .system)
+
+        for mode: AppearanceMode in [.dark, .light] {
+            store.setAppearance(mode)
+            XCTAssertEqual(store.appearance, mode)
+            XCTAssertEqual(defaults.string(forKey: key), mode.rawValue)
+            XCTAssertEqual(AppStore(defaults: defaults).appearance, mode)
+        }
+
+        let temporary = AppStore(temporary: true, defaults: defaults)
+        XCTAssertEqual(temporary.appearance, .system)
+        temporary.setAppearance(.dark)
+        XCTAssertEqual(temporary.appearance, .dark)
+        XCTAssertEqual(defaults.string(forKey: key), "light")
+        temporary.setAppearance(.system)
+        XCTAssertEqual(defaults.string(forKey: key), "light")
+
+        defaults.set("sepia", forKey: key)
+        XCTAssertEqual(AppStore(defaults: defaults).appearance, .system)
+        store.setAppearance(.system)
+        XCTAssertNil(defaults.object(forKey: key))
+        XCTAssertEqual(AppStore(defaults: defaults).appearance, .system)
+    }
+
+    func testLogoutPreservesAppearancePreference() async throws {
+        let suite = "weiji.tests.appearance-logout.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let (config, transport) = try StubProtocol.make { request in
+            switch request.url?.path {
+            case "/api/session": return .init(status: 200, body: sessionFixture)
+            case "/api/notes": return .init(status: 200, body: notesFixture)
+            case "/api/auth/logout": return .init(status: 200, body: #"{"ok":true}"#)
+            default: return .init(status: 404, body: "{}")
+            }
+        }
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            transport.invalidateAndCancel()
+            StubProtocol.remove(config)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let credentials = KeychainStore(read: { _, _ in nil }, write: { _, _, _ in })
+        let store = AppStore(initial: config, cache: NoteCacheStore(directory: directory),
+                             credentials: credentials, defaults: defaults, makeTransport: StubProtocol.transport)
+        store.start()
+        try await waitUntil("账号已加载") { !store.syncing && store.identity != nil }
+        store.setAppearance(.dark)
+        await store.logout()
+        XCTAssertEqual(store.authScreenState, .needsLogin)
+        XCTAssertNil(store.error)
+        XCTAssertEqual(store.appearance, .dark)
+        XCTAssertEqual(AppStore(defaults: defaults).appearance, .dark)
+    }
+
     func testRandomReadOpensUnifiedReaderAndLoadsRelatedNotes() async throws {
         let (config, transport) = try StubProtocol.make { request in
             switch request.url?.path {

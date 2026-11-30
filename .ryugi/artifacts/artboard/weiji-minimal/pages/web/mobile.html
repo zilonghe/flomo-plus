@@ -4,6 +4,14 @@
   <meta charset="utf-8" />
   <link rel="stylesheet" href="../tokens.css" />
   <link rel="stylesheet" href="../minimal-web.css" />
+  <style>
+    .appearance-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding-top: 12px; border-top: 1px solid var(--color-separator); }
+    .appearance-options { display: flex; flex-wrap: wrap; gap: 4px; }
+    .appearance-options button { min-width: 48px; min-height: 48px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--color-text); font: inherit; }
+    .appearance-options button[aria-pressed="true"] { color: var(--color-inverse-text); background: var(--color-inverse-bg); }
+    .settings-nav { display: flex; flex-direction: column; }
+    .settings-nav button { text-align: left; border-bottom: 1px solid var(--color-separator); }
+  </style>
 </head>
 <body>
   <div class="mobile-sheet">
@@ -73,6 +81,24 @@
           </section>
         </main>
         <aside class="walk-undo"><span role="status">已减少此类联想</span><button>屏蔽 #设计</button><button>撤销</button></aside>`;
+    } else if (mode === 'settings') {
+      shell.innerHTML = `
+        <header class="mob-top"><span></span><strong>设置</strong><button class="walk-dismiss" aria-label="关闭设置">×</button></header>
+        <main class="mob-body">
+          <nav class="settings-nav" aria-label="设置">
+            <button class="walk-dismiss">账号</button>
+            <button class="walk-dismiss">AI</button>
+            <button class="walk-dismiss">数据</button>
+          </nav>
+          <div class="appearance-row">
+            <span id="appearance-label">外观</span>
+            <div class="appearance-options" role="group" aria-labelledby="appearance-label">
+              <button type="button" aria-pressed="true">跟随系统</button>
+              <button type="button" aria-pressed="false">浅色</button>
+              <button type="button" aria-pressed="false">深色</button>
+            </div>
+          </div>
+        </main>`;
     } else if (mode === 'data') {
       const feedbackState = window.ryugiProps?.feedbackState;
       const restored = feedbackState === 'restored';
@@ -87,6 +113,21 @@
             ${restored ? '' : '<div class="walk-mobile-row"><span>#设计/极简</span><button class="walk-dismiss">恢复</button></div><button class="walk-dismiss">清空全部</button>'}
           </section>
         </main>`;
+    }
+
+    const systemDark = matchMedia('(prefers-color-scheme: dark)');
+    const options = Array.from(document.querySelectorAll('.appearance-options button'));
+    function setAppearance(index) {
+      const dark = index === 2 || (index === 0 && systemDark.matches);
+      document.documentElement.dataset.appearance = dark ? 'dark' : 'light';
+      options.forEach((button, i) => button.setAttribute('aria-pressed', i === index));
+    }
+    if (options.length) {
+      options.forEach((button, index) => button.addEventListener('click', () => setAppearance(index)));
+      systemDark.addEventListener('change', () => {
+        if (options[0].getAttribute('aria-pressed') === 'true') setAppearance(0);
+      });
+      setAppearance(0);
     }
   </script>
 </body>

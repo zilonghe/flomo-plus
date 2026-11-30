@@ -1,6 +1,28 @@
 import SwiftUI
 import UIKit
 
+enum AppearanceMode: String, CaseIterable, Identifiable {
+    case system, light, dark
+    static let storageKey = "weiji.appearance"
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: "跟随系统"
+        case .light: "浅色"
+        case .dark: "深色"
+        }
+    }
+
+    var interfaceStyle: UIUserInterfaceStyle {
+        switch self {
+        case .system: .unspecified
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
 enum ThemeAccent: String, CaseIterable, Identifiable, Sendable {
     case pine, indigo, clay, plum, graphite
     var id: String { rawValue }

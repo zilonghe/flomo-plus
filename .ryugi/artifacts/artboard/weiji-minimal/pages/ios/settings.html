@@ -21,6 +21,11 @@
       border-radius: 10px;
       background: var(--color-inverse-text);
     }
+
+    .appearance-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding-top: 12px; border-top: 1px solid var(--color-separator); }
+    .appearance-options { display: flex; flex-wrap: wrap; gap: 4px; }
+    .appearance-options button { min-width: 44px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--color-text); font: inherit; }
+    .appearance-options button[aria-pressed="true"] { color: var(--color-inverse-text); background: var(--color-inverse-bg); }
   </style>
 </head>
 <body>
@@ -55,6 +60,14 @@
             <span style="font:var(--type-meta);color:var(--color-text-secondary);">点正文可直接修改</span>
             <span style="font:400 14px/20px var(--font-body);color:var(--color-danger);">清空画像</span>
           </div>
+          <div class="appearance-row">
+            <span id="appearance-label">外观</span>
+            <div class="appearance-options" role="group" aria-labelledby="appearance-label">
+              <button type="button" aria-pressed="true">跟随系统</button>
+              <button type="button" aria-pressed="false">浅色</button>
+              <button type="button" aria-pressed="false">深色</button>
+            </div>
+          </div>
         </main>
       `;
     } else {
@@ -88,8 +101,32 @@
             </div>
             <ryugi-icon symbol="chevron.right" name="chevron-right" size="15" style="color:var(--color-text-secondary)"></ryugi-icon>
           </div>
+          <div class="appearance-row">
+            <span id="appearance-label">外观</span>
+            <div class="appearance-options" role="group" aria-labelledby="appearance-label">
+              <button type="button" aria-pressed="true">跟随系统</button>
+              <button type="button" aria-pressed="false">浅色</button>
+              <button type="button" aria-pressed="false">深色</button>
+            </div>
+          </div>
         </main>
       `;
+    }
+
+    const systemDark = matchMedia('(prefers-color-scheme: dark)');
+    const options = Array.from(document.querySelectorAll('.appearance-options button'));
+    function setAppearance(index) {
+      const dark = index === 2 || (index === 0 && systemDark.matches);
+      document.documentElement.dataset.appearance = dark ? 'dark' : 'light';
+      document.querySelector('ryugi-ios-shell').setAttribute('appearance', dark ? 'dark' : 'light');
+      options.forEach((button, i) => button.setAttribute('aria-pressed', i === index));
+    }
+    if (options.length) {
+      options.forEach((button, index) => button.addEventListener('click', () => setAppearance(index)));
+      systemDark.addEventListener('change', () => {
+        if (options[0].getAttribute('aria-pressed') === 'true') setAppearance(0);
+      });
+      setAppearance(0);
     }
   </script>
 </body>

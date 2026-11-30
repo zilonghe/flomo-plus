@@ -53,6 +53,7 @@ final class AppStore {
     let chat = AIChatStore()
     let insights = InsightsStore()
 
+    private(set) var appearance: AppearanceMode
     var tab: Tab = .notes
     var detail: Detail?
     private(set) var deletedUndoNote: Note?
@@ -115,6 +116,7 @@ final class AppStore {
 
     @ObservationIgnored private let cache: NoteCacheStore
     @ObservationIgnored private let temporary: Bool
+    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let initial: ServerConfiguration?
     @ObservationIgnored private let credentials: KeychainStore
     @ObservationIgnored private let makeTransport: () -> URLSession?
@@ -134,24 +136,37 @@ final class AppStore {
     @ObservationIgnored private var offlineFallbackAllowed = true
 
     init(initial: ServerConfiguration? = nil, temporary: Bool = false, reset: Bool = false,
-         cache: NoteCacheStore? = nil, credentials: KeychainStore? = nil,
+         cache: NoteCacheStore? = nil, credentials: KeychainStore? = nil, defaults: UserDefaults = .standard,
          makeTransport: @escaping () -> URLSession? = { nil },
          runSearch: @escaping @Sendable (NoteIndex, String, NoteFilter) -> [Note] = { index, query, filter in
              index.search(query, filter: filter)
          }) {
         self.initial = initial
         self.temporary = temporary
+        self.defaults = defaults
+        let savedAppearance = temporary ? nil : defaults.string(forKey: AppearanceMode.storageKey)
+        self.appearance = savedAppearance.flatMap(AppearanceMode.init(rawValue:)) ?? .system
         self.credentials = credentials ?? .live
         self.makeTransport = makeTransport
         self.runSearch = runSearch
         self.cache = cache ?? (reset ? NoteCacheStore(directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)) : NoteCacheStore())
     }
 
+    func setAppearance(_ mode: AppearanceMode) {
+        appearance = mode
+        guard !temporary else { return }
+        if mode == .system {
+            defaults.removeObject(forKey: AppearanceMode.storageKey)
+        } else {
+            defaults.set(mode.rawValue, forKey: AppearanceMode.storageKey)
+        }
+    }
+
     func start() {
         guard !started else { return }
         started = true
         if let initial { connect(initial, save: false); return }
-        if let origin = UserDefaults.standard.string(forKey: "weiji.origin"),
+        if let origin = defaults.string(forKey: "weiji.origin"),
            let token = credentials.serverToken(for: origin),
            let config = try? ServerConfiguration(address: origin, token: token) {
             connect(config, save: false)
@@ -203,7 +218,7 @@ final class AppStore {
                 guard stamp == connectionGeneration else { return }
                 if save && !temporary {
                     try credentials.saveServerToken(config.token, for: config.origin)
-                    UserDefaults.standard.set(config.origin, forKey: "weiji.origin")
+                    defaults.set(config.origin, forKey: "weiji.origin")
                 }
                 let confirmedSnapshot: NoteCacheStore.Snapshot?
                 if save, preloadedKey == nil, previous == nil || previous == config,
@@ -346,8 +361,8 @@ final class AppStore {
         settingsSection = nil
         var failure: String?
         if !temporary {
-            if UserDefaults.standard.string(forKey: "weiji.origin") == config.origin {
-                UserDefaults.standard.removeObject(forKey: "weiji.origin")
+            if defaults.string(forKey: "weiji.origin") == config.origin {
+                defaults.removeObject(forKey: "weiji.origin")
             }
             do { try credentials.saveServerToken("", for: config.origin) }
             catch { failure = error.localizedDescription }
@@ -407,8 +422,8 @@ final class AppStore {
     func setReasoningEffort(_ effort: String) {
         options.reasoningEffort = selectedGatewayModel?.selectableEfforts.contains(effort) == true ? effort : ""
         guard let key = modelPreferencesKey else { return }
-        UserDefaults.standard.set(options.model, forKey: key + ".model")
-        UserDefaults.standard.set(options.reasoningEffort, forKey: key + ".effort")
+        defaults.set(options.model, forKey: key + ".model")
+        defaults.set(options.reasoningEffort, forKey: key + ".effort")
     }
 
     private var modelPreferencesKey: String? {
@@ -418,9 +433,9 @@ final class AppStore {
 
     private func restoreModelPreferences() {
         let key = modelPreferencesKey
-        options.model = key.flatMap { UserDefaults.standard.string(forKey: $0 + ".model") }
+        options.model = key.flatMap { defaults.string(forKey: $0 + ".model") }
             ?? (options.provider == .openai ? "gpt-4.1-mini" : "")
-        let effort = key.flatMap { UserDefaults.standard.string(forKey: $0 + ".effort") } ?? ""
+        let effort = key.flatMap { defaults.string(forKey: $0 + ".effort") } ?? ""
         options.reasoningEffort = selectedGatewayModel?.selectableEfforts.contains(effort) == true ? effort : ""
     }
 

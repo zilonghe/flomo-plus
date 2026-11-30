@@ -18,24 +18,24 @@
 /* Warm paper / charcoal paper. Keep these roles in sync with the Weiji artboard. */
 :root {
   color-scheme: light;
-  --bg: #FAF8F4;
-  --surface: #F2EFE8;
-  --fill: #EAE6DC;
-  --ink: #1C1B19;
-  --ink-2: #4E4B45;
-  --inverse-bg: #1C1B19;
-  --inverse-text: #FAF8F4;
-  --sep: rgba(28,27,25,0.10);
-  --quote-bar: rgba(28,27,25,0.24);
-  --accent: #1D4D3A;
-  --on-accent: #FAF8F4;
-  --danger: #9A2620;
-  --heat-0: rgba(28,27,25,0.06);
-  --heat-1: rgba(28,27,25,0.20);
-  --heat-2: rgba(28,27,25,0.38);
-  --heat-3: rgba(28,27,25,0.62);
-  --heat-4: rgba(28,27,25,0.88);
-  --scrim: rgba(28,27,25,.32);
+  --bg: light-dark(#FAF8F4, #151514);
+  --surface: light-dark(#F2EFE8, #1F1E1C);
+  --fill: light-dark(#EAE6DC, #272623);
+  --ink: light-dark(#1C1B19, #E8E5DE);
+  --ink-2: light-dark(#4E4B45, #B0ACA3);
+  --inverse-bg: light-dark(#1C1B19, #E8E5DE);
+  --inverse-text: light-dark(#FAF8F4, #151514);
+  --sep: light-dark(rgba(28,27,25,0.10), rgba(232,229,222,0.12));
+  --quote-bar: light-dark(rgba(28,27,25,0.24), rgba(232,229,222,0.28));
+  --accent: light-dark(#1D4D3A, #9AC4AE);
+  --on-accent: light-dark(#FAF8F4, #151514);
+  --danger: light-dark(#9A2620, #F59C95);
+  --heat-0: light-dark(rgba(28,27,25,0.06), rgba(232,229,222,0.08));
+  --heat-1: light-dark(rgba(28,27,25,0.20), rgba(232,229,222,0.22));
+  --heat-2: light-dark(rgba(28,27,25,0.38), rgba(232,229,222,0.42));
+  --heat-3: light-dark(rgba(28,27,25,0.62), rgba(232,229,222,0.66));
+  --heat-4: light-dark(rgba(28,27,25,0.88), rgba(232,229,222,0.90));
+  --scrim: light-dark(rgba(28,27,25,.32), rgba(0,0,0,.56));
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
   --font-serif: "Newsreader", "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "Iowan Old Style", Georgia, serif;
   --font-mono: ui-monospace, monospace;
@@ -47,28 +47,9 @@
   --radius-lg: 14px;
   --radius-xl: 16px;
 }
+:root[data-theme="dark"] { color-scheme: dark; }
 @media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #151514;
-    --surface: #1F1E1C;
-    --fill: #272623;
-    --ink: #E8E5DE;
-    --ink-2: #B0ACA3;
-    --inverse-bg: #E8E5DE;
-    --inverse-text: #151514;
-    --sep: rgba(232,229,222,0.12);
-    --quote-bar: rgba(232,229,222,0.28);
-    --accent: #9AC4AE;
-    --on-accent: #151514;
-    --danger: #F59C95;
-    --heat-0: rgba(232,229,222,0.08);
-    --heat-1: rgba(232,229,222,0.22);
-    --heat-2: rgba(232,229,222,0.42);
-    --heat-3: rgba(232,229,222,0.66);
-    --heat-4: rgba(232,229,222,0.90);
-    --scrim: rgba(0,0,0,.56);
-  }
+  :root:not([data-theme]) { color-scheme: dark; }
 }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -219,6 +200,10 @@ input[type=checkbox] { accent-color: var(--inverse-bg); }
 .settings-rows, .import-sources { display: grid; }
 .settings-rows > button, .import-sources > button { min-height: 48px; text-align: start; justify-content: flex-start; }
 .settings-rows > button::after { content: '›'; float: right; }
+.appearance-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--sep); }
+.appearance-options { display: flex; flex-wrap: wrap; gap: 4px; }
+.appearance-options button { min-width: 48px; min-height: 48px; padding-inline: 10px; }
+.appearance-options button[aria-pressed="true"] { background: var(--inverse-bg); color: var(--inverse-text); }
 #settings-account-pane { overflow-wrap: anywhere; }
 #settings-data-pane > .button { margin-bottom: 8px; }
 #settings-form { margin-bottom: 22px; }

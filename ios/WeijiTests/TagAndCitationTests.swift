@@ -125,6 +125,12 @@ final class TagAndCitationTests: XCTestCase {
         XCTAssertFalse(blocks.contains { $0.text.contains("---") })
     }
 
+    func testAppearanceModeMapsToWindowStyle() {
+        XCTAssertEqual(AppearanceMode.system.interfaceStyle, .unspecified)
+        XCTAssertEqual(AppearanceMode.light.interfaceStyle, .light)
+        XCTAssertEqual(AppearanceMode.dark.interfaceStyle, .dark)
+    }
+
     func testThemeContrastMeetsWCAGInLightAndDarkMode() {
         assertThemeContrast(.normal)
     }

@@ -13,7 +13,7 @@
     },
     {
       "id": "ios-ai",
-      "name": "iOS · AI 空间与三行设置"
+      "name": "iOS · AI 空间与设置"
     },
     {
       "id": "web-minimal",
@@ -48,8 +48,8 @@
       "x": 0,
       "y": -600,
       "w": 720,
-      "text": "iOS · AI 空间与三行设置",
-      "description": "取消独立洞察 Tab 与「对话｜洞察」二段导航：AI 空态即输入框 + 淡墨预设视角，报告即首条回答、直接打字追问、历史按时间混排；输入栏去除模型名与思考深度常驻胶囊；设置严格三行（账号 / AI / 数据）。"
+      "text": "iOS · AI 空间与设置",
+      "description": "取消独立洞察 Tab 与「对话｜洞察」二段导航：AI 空态即输入框 + 淡墨预设视角，报告即首条回答、直接打字追问、历史按时间混排；输入栏去除模型名与思考深度常驻胶囊；设置保留账号 / AI / 数据，底部切换外观。"
     },
     "s-ai-rules": {
       "kind": "sticky",
@@ -235,7 +235,7 @@
       "y": 1320,
       "w": 402,
       "h": 874,
-      "title": "05 设置 · 严格三行（账号 / AI / 数据）",
+      "title": "05 设置 · 外观（跟随系统 / 浅色 / 深色）",
       "props": {
         "view": "root"
       }
@@ -324,6 +324,16 @@
       "h": 812,
       "title": "08 Web 375px · 他端已恢复，静默清行",
       "props": { "mode": "data", "feedbackState": "restored" }
+    },
+    "web-mobile-settings": {
+      "file": "pages/web/mobile.html",
+      "page": "web-minimal",
+      "x": 0,
+      "y": 3200,
+      "w": 375,
+      "h": 812,
+      "title": "09 Web 375px · 设置与外观",
+      "props": { "mode": "settings" }
     },
     "web-notes": {
       "file": "pages/web/notes.html",

@@ -14,7 +14,7 @@
 | 路径 | 职责 |
 |---|---|
 | `.ryugi/modules.json` | 业务模块词表 |
-| `.ryugi/artifacts/artboard/weiji-minimal/canvas.json` | 4 页 22 画板极简全量交互与状态连线（`ios-notes` / `ios-ai` / `web-minimal` / `tokens-states`） |
+| `.ryugi/artifacts/artboard/weiji-minimal/canvas.json` | 4 页 29 画板极简全量交互与状态连线（`ios-notes` / `ios-ai` / `web-minimal` / `tokens-states`） |
 | `.ryugi/artifacts/artboard/weiji-minimal/pages/tokens.css` | 平台中立语义 Token 单一事实源（覆盖 iOS / Web / 后续 Android） |
 | `.ryugi/artifacts/artboard/weiji-minimal/pages/minimal-{ios,web}.css` | iOS 与 Web 极简原型样式 |
 | `.ryugi/artifacts/artboard/weiji-minimal/pages/{ios,web,tokens}/*.html` | 各页面原型（含浅/深色、375px、AXL 超大字号、折叠热力图、生成中确认与冲突态） |
@@ -56,9 +56,11 @@ ryugi check --detail --project-dir /Users/bytedance/flomo-plus --artifact artboa
 | 画板页面 ID | 页面名称 | 对应源码路径 |
 |---|---|---|
 | `ios-notes` | iOS · 笔记与统一阅读 | `ios/Weiji/Views/RootTabView.swift`, `Notes/{NotesTabView,SidebarSheetView,QuickComposerSheet,NoteReaderView}.swift`, `State/WalkStore.swift` |
-| `ios-ai` | iOS · AI 空间与三行设置 | `ios/Weiji/Views/AI/{AIChatView,SessionsSheetView,PinPickerSheet}.swift`, `Insights/{CustomLensSheet,ProfileWorkspaceView}.swift`, `Settings/{LoginView,ConnectionSettingsView}.swift` |
+| `ios-ai` | iOS · AI 空间与设置 | `ios/Weiji/Views/AI/{AIChatView,SessionsSheetView,PinPickerSheet}.swift`, `Insights/{CustomLensSheet,ProfileWorkspaceView}.swift`, `Settings/{LoginView,ConnectionSettingsView}.swift` |
 | `web-minimal` | Web · 无侧栏素纸流 | `public/index.html`, `public/styles.css`, `public/app.js`, `public/joplin.js`, `public/weread.js` |
 | `tokens-states` | 纸墨系统 · 明暗与 AXL | `ios/Weiji/Views/Theme.swift`, `public/styles.css` |
+
+Web 与 iOS 在设置首页底部提供「外观」：跟随系统（默认）、浅色、深色。切换立即更新当前界面，选择保存在本设备，与账号无关。普通字号下保持单行，空间不足时允许换行。
 
 > Android 跟进项：本轮不动 `android/`，后续按第 2 节平台中立 Token 与双空间导航同步升级 Android 客户端。
 

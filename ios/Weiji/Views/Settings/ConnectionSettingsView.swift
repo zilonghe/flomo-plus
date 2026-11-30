@@ -80,6 +80,8 @@ struct ConnectionSettingsView: View {
                     settingLink("AI", summary: "\(modelTitle) · \(store.insights.profile?.enabled == true ? "画像已开启" : "画像未开启")", destination: .ai)
                     Rectangle().fill(Theme.hairline).frame(height: 1)
                     settingLink("数据", summary: "同步 · 语义索引 · 漫步偏好", destination: .data)
+                    Rectangle().fill(Theme.hairline).frame(height: 1)
+                    appearanceRow.padding(.top, 12)
                 }
                 .padding(.horizontal, 24)
             }
@@ -104,6 +106,40 @@ struct ConnectionSettingsView: View {
         .presentationBackground(Theme.canvas)
         .task(id: store.api.map(ObjectIdentifier.init)) {
             if let api = store.api { await store.insights.loadProfile(api: api) }
+        }
+    }
+
+    private var appearanceRow: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                Text("外观").accessibilityHidden(true)
+                Spacer(minLength: 0)
+                HStack(spacing: 4) { appearanceOptions }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("外观").accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) { appearanceOptions }
+            }
+        }
+        .foregroundStyle(Theme.ink)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("外观")
+    }
+
+    private var appearanceOptions: some View {
+        ForEach(AppearanceMode.allCases) { mode in
+            let selected = store.appearance == mode
+            Button { store.setAppearance(mode) } label: {
+                Text(mode.title)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 10)
+                    .minTouchTarget()
+                    .foregroundStyle(selected ? Theme.inverseText : Theme.ink)
+                    .background(selected ? Theme.inverseBg : .clear, in: .rect(cornerRadius: 8))
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
         }
     }
 

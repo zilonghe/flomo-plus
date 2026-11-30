@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct NoteZoomID: Hashable {
     let source: DetailSource
@@ -44,6 +45,11 @@ struct RootTabView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.canvas.ignoresSafeArea())
+        .background {
+            WindowAppearance(style: store.appearance.interfaceStyle)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .tint(Theme.ink)
         .onChange(of: store.authScreenState) { _, state in
             if state == .needsLogin || state == .restoring {
@@ -97,6 +103,37 @@ struct RootTabView: View {
         }
     }
 
+}
+
+private struct WindowAppearance: UIViewRepresentable {
+    let style: UIUserInterfaceStyle
+
+    func makeUIView(context: Context) -> WindowObserver {
+        let view = WindowObserver()
+        view.isUserInteractionEnabled = false
+        view.style = style
+        return view
+    }
+
+    func updateUIView(_ view: WindowObserver, context: Context) {
+        view.style = style
+        view.applyStyle()
+    }
+
+    final class WindowObserver: UIView {
+        var style: UIUserInterfaceStyle = .unspecified
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            applyStyle()
+        }
+
+        func applyStyle() {
+            if let window, window.overrideUserInterfaceStyle != style {
+                window.overrideUserInterfaceStyle = style
+            }
+        }
+    }
 }
 
 private extension View {

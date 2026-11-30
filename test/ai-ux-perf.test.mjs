@@ -536,8 +536,10 @@ async function headless(t) {
     await once(socket, 'open');
     let sequence = 0;
     const calls = new Map();
+    let bfcacheFailure;
     socket.addEventListener('message', ({ data }) => {
       const msg = JSON.parse(data);
+      if (msg.method === "Page.backForwardCacheNotUsed") bfcacheFailure = msg.params;
       if (!calls.has(msg.id)) return;
       const { resolve, reject } = calls.get(msg.id);
       calls.delete(msg.id);
@@ -555,7 +557,7 @@ async function headless(t) {
       if (exceptionDetails) throw new Error(result.description ?? exceptionDetails.text);
       return result.value;
     };
-    return { send, evaluate, navigate: url => send('Page.navigate', { url }) };
+    return { send, evaluate, bfcacheFailure: () => bfcacheFailure, navigate: url => send('Page.navigate', { url }) };
   };
 }
 
@@ -1353,7 +1355,7 @@ test('Chat SSE flushes : connected immediately before upstream replies', async t
   assert.ok(rest.includes('event: done'), 'expected terminal done frame');
 });
 
-async function paperFixture(t) {
+async function paperFixture(t, { allowHistoryCache = false } = {}) {
   assert.ok(chrome, 'Chromium binary is required (set WEIJI_TEST_CHROME)');
   const newPage = await headless(t);
   const { db, call, put } = await fixture(t);
@@ -1370,8 +1372,9 @@ async function paperFixture(t) {
       steps: [{ id: 'retrieve', kind: 'retrieve', status: 'done', label: '检索相关笔记', durationMs: 20 }] },
   ] };
   const { turns, ...summary } = session;
+  put('B', note('账号 B 验收正文'));
+  let account = 'A';
   const api = new Map([
-    ['/api/session', { user: { id: 'A', name: 'A' }, authMode: 'oauth', codexAvailable: true, codexMode: 'gateway' }],
     ['/api/ai/models', { models: ['gemini-3-flash'], defaultModel: 'gemini-3-flash',
       modelMeta: [{ id: 'gemini-3-flash', vendor: 'gemini', label: 'Gemini 3 Flash', efforts: [] }] }],
     ['/api/ai/sessions', { sessions: [summary] }],
@@ -1382,12 +1385,23 @@ async function paperFixture(t) {
   ]);
   const web = createServer(async (req, res) => {
     const url = new URL(req.url, origin);
-    const response = url.pathname === '/login'
+    if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
+      assert.equal(req.headers['x-journal-account'], account);
+      account = null;
+      return res.writeHead(204).end();
+    }
+    const response = url.pathname === '/api/session' && account
+      ? Response.json({ user: { id: account, name: account }, authMode: 'oauth', codexAvailable: true, codexMode: 'gateway' })
+      : url.pathname === '/login' || (url.pathname === '/' && !account)
       ? await auth.handle(new Request(url), url, '127.0.0.1')
       : api.has(url.pathname) ? Response.json(api.get(url.pathname))
-        : await call(req.url, { headers: req.headers['if-none-match']
+        : await call(req.url, { user: account, headers: req.headers['if-none-match']
           ? { 'if-none-match': req.headers['if-none-match'] } : {} });
-    res.writeHead(response.status, Object.fromEntries(response.headers)).end(Buffer.from(await response.arrayBuffer()));
+    const headers = Object.fromEntries(response.headers);
+    // Chromium excludes no-store documents that made no-store fetches from BFCache.
+    // Allow caching only for this fixture document; keep the real app and API behavior.
+    if (allowHistoryCache && url.pathname === '/' && account) headers['cache-control'] = 'private, no-cache';
+    res.writeHead(response.status, headers).end(Buffer.from(await response.arrayBuffer()));
   });
   web.listen(0, '127.0.0.1');
   await once(web, 'listening');
@@ -1395,14 +1409,18 @@ async function paperFixture(t) {
   const base = 'http://127.0.0.1:' + web.address().port;
   return async ({ scheme = 'light', width = 1280, height = 800, mobile = false } = {}) => {
     const page = await newPage();
-    await page.send('Emulation.setEmulatedMedia', { features: [
-      { name: 'prefers-color-scheme', value: scheme }, { name: 'prefers-reduced-motion', value: 'reduce' },
+    const setScheme = value => page.send('Emulation.setEmulatedMedia', { features: [
+      { name: 'prefers-color-scheme', value }, { name: 'prefers-reduced-motion', value: 'reduce' },
     ] });
+    await setScheme(scheme);
     await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
     await page.send('Emulation.setTimezoneOverride', { timezoneId: 'UTC' });
     await page.navigate(base + '/');
     await until(() => page.evaluate("document.querySelector('.card-body')?.textContent.includes('主题验收正文')"), 'notes rendered');
-    return { ...page, login: () => page.navigate(base + '/login') };
+    return {
+      ...page, setScheme, login: () => page.navigate(base + '/login'),
+      home: () => page.navigate(base + '/'), signInAs: user => { account = user; },
+    };
   };
 }
 
@@ -1478,8 +1496,8 @@ test('Paper and ink light/dark themes maintain opaque surfaces, AA roles and AAA
         ['.card-body'], ['.day-head'], ['.inline-tag'], ['#note-body', '::placeholder'],
       ]);
       assert.equal(await page.evaluate("document.querySelector('.top-nav').getBoundingClientRect().height"), 60);
-      const accent = await page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()");
-      assert.equal(accent, scheme === 'light' ? '#1D4D3A' : '#9AC4AE');
+      const accent = await page.evaluate("getComputedStyle(document.querySelector('.inline-tag')).color");
+      assert.equal(accent, scheme === 'light' ? 'rgb(29, 77, 58)' : 'rgb(154, 196, 174)');
       assert.deepEqual(notes.body.bg, scheme === 'light' ? [250, 248, 244, 255] : [21, 21, 20, 255]);
       assert.ok(await page.evaluate(`[...document.querySelectorAll('#feed .note-card, .day-group')].every(node => {
         const s = getComputedStyle(node);
@@ -1644,4 +1662,197 @@ test('Paper and ink mobile 375px enforces real 48px hit targets without overflow
     check(sources);
     await click('#import-hub-dialog [data-action=open-import]');
     assert.equal(await page.evaluate("document.querySelector('#import-dialog').open && !document.querySelector('#import-hub-dialog').open"), true);
+  });
+
+const themeKey = 'weiji.theme';
+const themeButton = mode => '[data-theme-mode=' + mode + ']';
+const selectedAppearance = page => page.evaluate("document.querySelector('[data-theme-mode][aria-pressed=true]')?.dataset.themeMode");
+
+async function assertAppearance(page, mode, scheme = mode) {
+  const dark = scheme === 'dark';
+  assert.deepEqual(await page.evaluate(`(() => {
+    const root = document.documentElement;
+    const style = getComputedStyle(root);
+    const sample = document.createElement('span');
+    sample.style.color = 'var(--accent)';
+    root.append(sample);
+    const accent = getComputedStyle(sample).color;
+    sample.remove();
+    return [root.getAttribute('data-theme'), style.backgroundColor, accent, style.colorScheme,
+      [...document.querySelectorAll('meta[name="theme-color"]')].map(meta => meta.content)];
+  })()`), [
+    mode === 'system' ? null : mode,
+    dark ? 'rgb(21, 21, 20)' : 'rgb(250, 248, 244)',
+    dark ? 'rgb(154, 196, 174)' : 'rgb(29, 77, 58)',
+    scheme,
+    mode === 'system' ? ['#FAF8F4', '#151514'] : Array(2).fill(dark ? '#151514' : '#FAF8F4'),
+  ]);
+}
+
+test('Chromium applies appearance before app.js and falls back to live system colors without storage',
+  { timeout: 30_000 }, async t => {
+    const open = await paperFixture(t);
+    const page = await open();
+    const stored = value => page.evaluate(`localStorage.setItem('${themeKey}', ${JSON.stringify(value)})`);
+    const waitForPage = () => until(() => page.evaluate("document.readyState === 'complete'"), 'document loaded');
+
+    assert.equal(await selectedAppearance(page), 'system');
+    await assertAppearance(page, 'system', 'light');
+    await page.setScheme('dark');
+    await assertAppearance(page, 'system', 'dark');
+    await stored('sepia');
+    await page.send('Page.reload');
+    await waitForPage();
+    await assertAppearance(page, 'system', 'dark');
+    assert.equal(await selectedAppearance(page), 'system');
+
+    const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      const read = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (key) {
+        if (key === '${themeKey}') throw new DOMException('blocked', 'SecurityError');
+        return read.call(this, key);
+      };
+    ` });
+    await stored('light');
+    await page.send('Page.reload');
+    await waitForPage();
+    await assertAppearance(page, 'system', 'dark');
+    assert.equal(await selectedAppearance(page), 'system');
+    await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+
+    await page.send('Network.enable');
+    await page.send('Network.setBlockedURLs', { urls: ['*/app.js'] });
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      new PerformanceObserver(list => {
+        if (!list.getEntries().some(entry => entry.name === 'first-paint')) return;
+        const root = document.documentElement;
+        window.firstPaintTheme = [root.dataset.theme, getComputedStyle(root).backgroundColor,
+          getComputedStyle(root).colorScheme, document.body.classList.contains('auth-checking')];
+      }).observe({ type: 'paint', buffered: true });
+    ` });
+    for (const [mode, system, bg] of [
+      ['light', 'dark', 'rgb(250, 248, 244)'], ['dark', 'light', 'rgb(21, 21, 20)'],
+    ]) {
+      await page.setScheme(system);
+      await stored(mode);
+      await page.send('Page.reload');
+      assert.deepEqual(await until(() => page.evaluate('window.firstPaintTheme'), 'first paint with app.js blocked'),
+        [mode, bg, mode, true]);
+      await assertAppearance(page, mode);
+      assert.deepEqual(await page.evaluate(`[...document.head.querySelectorAll(
+        'meta[name=theme-color],script[src],link[rel=stylesheet]')].map(element =>
+        element.getAttribute('src') ?? element.getAttribute('href') ?? element.name)`),
+      ['theme-color', 'theme-color', '/theme.js', '/styles.css', '/app.js']);
+      assert.equal(await page.evaluate("document.querySelector('script[src=\"/theme.js\"]').matches('[async],[defer],[type=module]')"), false);
+    }
+
+    await page.send('Emulation.setScriptExecutionDisabled', { value: true });
+    await page.login();
+    await until(() => page.evaluate("location.pathname === '/login' && document.readyState === 'complete'"), 'script-free login loaded');
+    assert.equal(await page.evaluate("document.scripts.length"), 0);
+    for (const [system, bg] of [['light', 'rgb(250, 248, 244)'], ['dark', 'rgb(21, 21, 20)']]) {
+      await page.setScheme(system);
+      assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.auth-shell')).backgroundColor"), bg);
+    }
+  });
+
+test('Chromium appearance is reachable by keyboard, syncs across tabs and restores from real BFCache',
+  { timeout: 45_000 }, async t => {
+    const open = await paperFixture(t, { allowHistoryCache: true });
+    const page = await open({ width: 375, height: 812, mobile: true });
+    const peer = await open();
+    const click = selector => page.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    const openSettings = () => click('#note-nav-actions [data-action=open-settings]');
+    const press = async (key, keyCode) => {
+      const event = { key, code: key, windowsVirtualKeyCode: keyCode };
+      await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...event, ...(key === 'Enter' ? { text: '\r' } : {}) });
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+    };
+    const active = selector => page.evaluate(`document.activeElement.matches(${JSON.stringify(selector)})`);
+    const peerMode = mode => until(async () => await selectedAppearance(peer) === mode, 'peer appearance: ' + mode);
+
+    await page.send('Page.bringToFront');
+    await openSettings();
+    assert.equal(await active('[data-pane=account]'), true);
+    await press('Tab', 9);
+    await press('Tab', 9);
+    assert.equal(await active('[data-pane=data]'), true);
+    await press('Enter', 13);
+    assert.equal(await active('[data-pane=root]'), true);
+    assert.equal(await page.evaluate("document.querySelector('.appearance-row').getClientRects().length"), 0);
+    await press('Enter', 13);
+    assert.equal(await active('[data-pane=data]'), true);
+    await press('Tab', 9);
+    assert.equal(await active(themeButton('system')), true);
+    await press('Tab', 9);
+    await press('Tab', 9);
+    assert.equal(await active(themeButton('dark')), true);
+    await press('Enter', 13);
+    await assertAppearance(page, 'dark');
+    await peerMode('dark');
+
+    for (const mode of ['dark', 'light']) {
+      await click(themeButton(mode));
+      await assertAppearance(page, mode);
+      for (const [target, { ratio }] of Object.entries(await measurePaper(page, ['system', 'light', 'dark'].map(x => [themeButton(x)])))) {
+        assert.ok(ratio >= 7, `${mode} ${target} is ${ratio}:1`);
+      }
+      assert.equal(await page.evaluate(`(() => {
+        const pane = document.querySelector('#settings-root');
+        return document.documentElement.scrollWidth <= innerWidth && pane.scrollWidth === pane.clientWidth &&
+          [...pane.querySelectorAll('[data-theme-mode]')].every(button => {
+            const { left, right, top, bottom, width, height } = button.getBoundingClientRect();
+            const x = left + width / 2, y = top + height / 2;
+            return width >= 48 && height >= 48 && [[left + 1, y], [right - 1, y], [x, top + 1], [x, bottom - 1]]
+              .every(point => button.contains(document.elementFromPoint(...point)));
+          });
+      })()`), true);
+    }
+    await peerMode('light');
+    await click(themeButton('system'));
+    await peerMode('system');
+    assert.equal(await page.evaluate(`localStorage.getItem('${themeKey}')`), null);
+    await click(themeButton('dark'));
+    await peerMode('dark');
+    await peer.evaluate(`localStorage.clear()`);
+    await until(async () => await selectedAppearance(page) === 'system', 'remote clear reset local controls');
+
+    await page.evaluate(`
+      // Require pageshow to re-read storage even if the queued storage event has not been delivered.
+      window.addEventListener('storage', event => event.stopImmediatePropagation(), true);
+      window.addEventListener('pageshow', event => {
+        window.restoredAppearance = [event.persisted, document.documentElement.dataset.theme];
+      });
+    `);
+    await page.login();
+    await until(() => page.evaluate("location.pathname === '/login' && document.readyState === 'complete'"), 'away from the app');
+    await peer.evaluate(`localStorage.setItem('${themeKey}', 'dark')`);
+    await page.evaluate('history.back(); true');
+    await until(() => page.evaluate("location.pathname === '/' && document.readyState === 'complete'"), 'history returned to the app');
+    assert.deepEqual(await page.evaluate('window.restoredAppearance'), [true, 'dark'],
+      JSON.stringify(page.bfcacheFailure()));
+    await assertAppearance(page, 'dark');
+    assert.equal(await selectedAppearance(page), 'dark');
+
+    await until(() => page.evaluate("!document.body.classList.contains('auth-checking')"), 'account restored from history');
+    await openSettings();
+    await click('[data-pane=account]');
+    await click('#sign-out');
+    await until(() => page.evaluate("!!document.querySelector('.auth-shell')"), 'logged out');
+    assert.equal(await page.evaluate(`localStorage.getItem('${themeKey}')`), 'dark');
+    page.signInAs('B');
+    await page.home();
+    await until(() => page.evaluate("document.querySelector('.card-body')?.textContent.includes('账号 B 验收正文')"), 'account B rendered');
+    await assertAppearance(page, 'dark');
+
+    await page.evaluate(`
+      Storage.prototype.setItem = Storage.prototype.removeItem = () => { throw new DOMException('blocked', 'SecurityError'); };
+    `);
+    await openSettings();
+    await click(themeButton('light'));
+    await assertAppearance(page, 'light');
+    await click(themeButton('system'));
+    await assertAppearance(page, 'system', 'light');
+    assert.equal(await selectedAppearance(page), 'system');
+    assert.equal(await page.evaluate(`localStorage.getItem('${themeKey}')`), 'dark');
   });

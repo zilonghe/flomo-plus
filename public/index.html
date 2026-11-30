@@ -8,6 +8,7 @@
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
   <meta name="description" content="微记，记录随记和读书笔记，与 AI 继续思考。">
   <title>微记 · 我的笔记</title>
+  <script src="/theme.js"></script>
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" type="module"></script>
 </head>
@@ -433,6 +434,14 @@
       <button type="button" data-action="settings-pane" data-pane="account">账号</button>
       <button type="button" data-action="settings-pane" data-pane="ai">AI</button>
       <button type="button" data-action="settings-pane" data-pane="data">数据</button>
+      <div class="appearance-row">
+        <span id="appearance-label">外观</span>
+        <div class="appearance-options" role="group" aria-labelledby="appearance-label">
+          <button type="button" data-theme-mode="system" aria-pressed="true">跟随系统</button>
+          <button type="button" data-theme-mode="light" aria-pressed="false">浅色</button>
+          <button type="button" data-theme-mode="dark" aria-pressed="false">深色</button>
+        </div>
+      </div>
     </div>
     <div class="dialog-scroll" id="settings-account-pane" hidden>
       <p class="help-text" id="settings-account"></p>
