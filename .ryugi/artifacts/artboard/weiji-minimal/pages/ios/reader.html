@@ -65,10 +65,14 @@
     } else if (mode === "walk") {
       root.innerHTML = `
         <header class="min-nav">
-          <span class="nav-text-btn">
-            <ryugi-icon symbol="chevron.left" name="chevron-left" size="16"></ryugi-icon>
-            <span>返回</span>
-          </span>
+          <div class="nav-group">
+            <button class="nav-icon-btn" aria-label="上一条">
+              <ryugi-icon symbol="chevron.left" name="chevron-left" size="16"></ryugi-icon>
+            </button>
+            <button class="nav-icon-btn" aria-label="关闭">
+              <ryugi-icon symbol="xmark" name="x" size="18"></ryugi-icon>
+            </button>
+          </div>
           <div class="nav-group">
             <span class="nav-text-btn">换一条</span>
             <span class="nav-text-btn">编辑</span>
