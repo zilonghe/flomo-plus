@@ -5,54 +5,90 @@
   <link rel="stylesheet" href="../tokens.css" />
   <link rel="stylesheet" href="../minimal-ios.css" />
   <style>
-    .hist-group + .hist-group { margin-top: 22px; }
-    .hist-item {
+    .hist-group + .hist-group { margin-top: 18px; }
+    .hist-row {
       min-height: 44px;
       display: flex;
       align-items: center;
-      font: 400 15px/22px var(--font-body);
+      gap: 10px;
+      padding: 0 10px;
+      border-radius: 8px;
+      font: 400 14px/20px var(--font-body);
       color: var(--color-text);
+    }
+    .hist-row.active {
+      background: var(--color-surface);
+      border: 1px solid var(--color-separator);
+      font-weight: 600;
+    }
+    .hist-row.muted {
+      color: var(--color-text-secondary);
+    }
+    .hist-title {
+      flex: 1;
+      min-width: 0;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .hist-item.active { font-weight: 600; }
-    .hist-item.muted { color: var(--color-text-secondary); }
   </style>
 </head>
 <body>
   <ryugi-ios-shell time="09:41" appearance="light">
     <div class="screen">
-      <div style="padding:72px 24px 0;opacity:0.35;">
+      <div style="padding:72px 24px 0;opacity:0.32;">
         <div class="ai-empty-title">问问你的笔记</div>
       </div>
 
       <div class="scrim">
         <aside class="drawer" aria-label="历史记录">
-          <div class="drawer-close-row">
+          <div class="drawer-head">
+            <span class="drawer-brand">历史</span>
             <span class="nav-icon-btn" style="margin-right:-10px;" aria-label="关闭历史">
               <ryugi-icon symbol="xmark" name="x" size="17"></ryugi-icon>
             </span>
           </div>
 
-          <div style="padding-top:8px;">
+          <div style="padding-top:4px;overflow:hidden;">
             <div class="hist-group">
-              <div class="day-head" style="margin-bottom:8px;">今天</div>
-              <div class="hist-item active">本周回顾（近 7 天）</div>
-              <div class="hist-item muted">把笔记卡片去掉后的层次问题</div>
+              <div class="section-kicker" style="padding:0 10px 6px;"><span>今天</span></div>
+              <div class="hist-row active">
+                <span class="icon-slot"><ryugi-icon symbol="doc.text" name="file-text" size="15"></ryugi-icon></span>
+                <span class="hist-title">本周回顾（近 7 天）</span>
+                <ryugi-icon symbol="ellipsis" name="ellipsis" size="14" style="color:var(--color-text-secondary)"></ryugi-icon>
+              </div>
+              <div class="hist-row">
+                <span class="icon-slot"><ryugi-icon symbol="bubble.left" name="message-square" size="15"></ryugi-icon></span>
+                <span class="hist-title">把笔记卡片去掉后的层次问题</span>
+              </div>
             </div>
 
             <div class="hist-group">
-              <div class="day-head" style="margin-bottom:8px;">本周</div>
-              <div class="hist-item muted">读书脉络 · 11 月</div>
-              <div class="hist-item muted">关于 Apple HIG 与 M3 的落地取舍</div>
-              <div class="hist-item muted">价值澄清 · 近 30 天</div>
+              <div class="section-kicker" style="padding:0 10px 6px;"><span>本周</span></div>
+              <div class="hist-row muted">
+                <span class="icon-slot"><ryugi-icon symbol="doc.text" name="file-text" size="15"></ryugi-icon></span>
+                <span class="hist-title">读书脉络 · 11 月</span>
+              </div>
+              <div class="hist-row muted">
+                <span class="icon-slot"><ryugi-icon symbol="bubble.left" name="message-square" size="15"></ryugi-icon></span>
+                <span class="hist-title">关于 Apple HIG 与 M3 的落地取舍</span>
+              </div>
+              <div class="hist-row muted">
+                <span class="icon-slot"><ryugi-icon symbol="doc.text" name="file-text" size="15"></ryugi-icon></span>
+                <span class="hist-title">价值澄清 · 近 30 天</span>
+              </div>
             </div>
 
             <div class="hist-group">
-              <div class="day-head" style="margin-bottom:8px;">更早</div>
-              <div class="hist-item muted">长期主义与工程复杂度</div>
-              <div class="hist-item muted">10 月阅读摘录复盘</div>
+              <div class="section-kicker" style="padding:0 10px 6px;"><span>更早</span></div>
+              <div class="hist-row muted">
+                <span class="icon-slot"><ryugi-icon symbol="bubble.left" name="message-square" size="15"></ryugi-icon></span>
+                <span class="hist-title">长期主义与工程复杂度</span>
+              </div>
+              <div class="hist-row muted">
+                <span class="icon-slot"><ryugi-icon symbol="doc.text" name="file-text" size="15"></ryugi-icon></span>
+                <span class="hist-title">10 月阅读摘录复盘</span>
+              </div>
             </div>
           </div>
         </aside>

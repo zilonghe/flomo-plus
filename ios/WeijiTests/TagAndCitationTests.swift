@@ -255,4 +255,56 @@ final class TagAndCitationTests: XCTestCase {
         XCTAssertEqual(tightApplied.text, "写点什么 #area/思考 后续")
         XCTAssertEqual(String(tightApplied.text[tightApplied.cursor...]), "后续")
     }
+
+    @MainActor
+    func testEditorialPrimitivesAndViewsRenderAcrossTraitsWithoutBlindTest() throws {
+        XCTAssertEqual(Theme.Radius.group, 10)
+        XCTAssertEqual(Theme.Radius.control, 8)
+        XCTAssertEqual(Theme.Radius.inner, 6)
+        XCTAssertEqual(Set(AppearanceMode.allCases.map(\.symbol)).count, AppearanceMode.allCases.count)
+
+        let suite = "weiji.tests.editorial-ui.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AppStore(defaults: defaults)
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        let views: [(String, AnyView)] = [
+            ("settings", AnyView(ConnectionSettingsView(store: store, section: .general))),
+            ("profile", AnyView(NavigationStack { ProfileWorkspaceView(store: store, initialShowStyle: false) })),
+            ("writingStyle", AnyView(NavigationStack { ProfileWorkspaceView(store: store, initialShowStyle: true) })),
+            ("sidebar", AnyView(SidebarSheetView(store: store, onClose: {}, onPickDate: {}))),
+            ("ai", AnyView(AIChatView(store: store, showSessions: .constant(false)))),
+        ]
+        let sizes: [DynamicTypeSize] = [.large, .accessibility3]
+        let styles: [ColorScheme] = [.light, .dark]
+
+        for (name, content) in views {
+            for scheme in styles {
+                for size in sizes {
+                    let host = UIHostingController(rootView: content.preferredColorScheme(scheme).dynamicTypeSize(size))
+                    window.rootViewController = host
+                    window.makeKeyAndVisible()
+                    host.view.frame = window.bounds
+                    host.view.setNeedsLayout()
+                    host.view.layoutIfNeeded()
+                    XCTAssertGreaterThan(host.view.bounds.width, 0, "\(name) \(scheme) \(size)")
+                    XCTAssertGreaterThan(host.view.bounds.height, 0, "\(name) \(scheme) \(size)")
+                    if name == "writingStyle" {
+                        XCTAssertNil(Self.findView(in: host.view, accessibilityIdentifier: "style-blind-test-button"),
+                                     "Blind test UI must not be rendered in WritingStyleWorkspaceView")
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private static func findView(in root: UIView, accessibilityIdentifier id: String) -> UIView? {
+        if root.accessibilityIdentifier == id { return root }
+        for subview in root.subviews {
+            if let hit = findView(in: subview, accessibilityIdentifier: id) { return hit }
+        }
+        return nil
+    }
 }

@@ -27,19 +27,41 @@ struct SessionsDrawerView: View {
             case .report(let report): report.createdAt
             }
         }
+        var symbol: String {
+            switch self {
+            case .session: "bubble.left"
+            case .report: "doc.text"
+            }
+        }
+    }
+
+    private func isSelected(_ item: Item) -> Bool {
+        switch item {
+        case .session(let session):
+            return store.reportRoute == nil && chat.session?.id == session.id
+        case .report(let report):
+            return store.presentedReport?.id == report.id
+        }
     }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("历史").font(.headline).foregroundStyle(Theme.ink)
+                Text("历史")
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
                 Spacer()
                 IconAction(symbol: "xmark", label: "关闭历史", id: "ai-sessions-close", action: onClose)
+                    .foregroundStyle(Theme.ink2)
+                    .padding(.trailing, -10)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 18)
+            .frame(minHeight: 52)
+
             ScrollView {
                 timeline
-                    .padding(.horizontal, 20).padding(.bottom, 20)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 20)
             }
             .scrollIndicators(.hidden)
         }
@@ -72,12 +94,11 @@ struct SessionsDrawerView: View {
             if calendar.isDateInToday(date) { return 0 }
             return calendar.isDate(date, equalTo: .now, toGranularity: .weekOfYear) ? 1 : 2
         }
-        return LazyVStack(alignment: .leading, spacing: 16) {
+        return LazyVStack(alignment: .leading, spacing: 18) {
             ForEach(groups.keys.sorted(), id: \.self) { index in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(["今天", "本周", "更早"][index])
-                        .font(.footnote).tracking(0.5).foregroundStyle(Theme.ink2)
-                        .accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 4) {
+                    WeijiSectionKicker(["今天", "本周", "更早"][index])
+                        .padding(.horizontal, 6)
                     ForEach((groups[index] ?? []).sorted { $0.timestamp > $1.timestamp }) { row($0) }
                 }
             }
@@ -85,17 +106,24 @@ struct SessionsDrawerView: View {
             else if chat.cursor != nil {
                 Button("加载更多") {
                     if let api = store.api { chat.refreshSessions(api: api, more: true) }
-                }.minTapHeight()
+                }
+                .buttonStyle(.weijiSecondaryWide)
             } else if groups.isEmpty {
-                Text("暂无历史").font(.footnote).foregroundStyle(Theme.ink2).padding(.top, 20)
+                Text("暂无历史")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.ink2)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 20)
             }
             InlineError(message: chat.error ?? store.insights.error)
+                .padding(.horizontal, 6)
         }
-        .padding(.top, 12)
+        .padding(.top, 6)
     }
 
     private func row(_ item: Item) -> some View {
-        HStack(spacing: 0) {
+        let selected = isSelected(item)
+        return HStack(spacing: 0) {
             Button {
                 switch item {
                 case .session(let session): store.requestSelectChatSession(session.id)
@@ -103,10 +131,19 @@ struct SessionsDrawerView: View {
                 }
                 if store.pendingChatSwitch == nil { onClose() }
             } label: {
-                Text(item.title).font(.subheadline).foregroundStyle(Theme.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading).minTapHeight()
+                HStack(spacing: 10) {
+                    WeijiIconSlot(item.symbol, color: selected ? Theme.ink : Theme.ink2, font: .footnote)
+                    Text(item.title)
+                        .font(.subheadline.weight(selected ? .semibold : .regular))
+                        .foregroundStyle(selected ? Theme.ink : Theme.ink2)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.leading, 10)
+                .minTapHeight()
             }
             .buttonStyle(.plain)
+
             Menu {
                 switch item {
                 case .session(let session):
@@ -119,10 +156,23 @@ struct SessionsDrawerView: View {
                         .disabled(store.insights.deletingReport || (store.presentedReport?.id == report.id && chat.sending))
                 }
             } label: {
-                Image(systemName: "ellipsis").foregroundStyle(Theme.ink2).minTouchTarget()
+                Image(systemName: "ellipsis")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.ink2)
+                    .minTouchTarget()
             }
             .buttonStyle(.plain)
             .accessibilityLabel("管理「\(item.title)」")
+        }
+        .background(
+            selected ? Theme.paper : Color.clear,
+            in: .rect(cornerRadius: Theme.Radius.control)
+        )
+        .overlay {
+            if selected {
+                RoundedRectangle(cornerRadius: Theme.Radius.control)
+                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
+            }
         }
         .accessibilityIdentifier(item.id)
     }

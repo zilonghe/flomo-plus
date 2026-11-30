@@ -30,7 +30,12 @@ struct MarkdownBlockView: View {
                     ScrollView(.horizontal) {
                         Text(block.text).font(.system(.callout, design: .monospaced))
                             .padding(12).textSelection(.enabled)
-                    }.background(Theme.subtle, in: .rect(cornerRadius: 10))
+                    }
+                    .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Theme.Radius.control)
+                            .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                    }
                 case .heading(let level):
                     Text(content)
                         .font(level == 1 ? .title3.weight(.bold) : level == 2 ? .headline : .callout.weight(.semibold))
@@ -62,8 +67,8 @@ struct MarkdownBlockView: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 5) {
                                     HStack(spacing: 6) {
-                                        Text("[\(citation.ref)]").font(.caption.weight(.medium)).monospacedDigit()
-                                            .underline().foregroundStyle(Theme.active)
+                                        Text("[\(citation.ref)]").font(.caption.weight(.semibold)).monospacedDigit()
+                                            .foregroundStyle(Theme.active)
                                         Text(citation.bookTitle ?? citation.createdAt.map { String($0.prefix(10)) } ?? "笔记")
                                             .font(.caption.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(1)
                                         Spacer(minLength: 0)
@@ -71,7 +76,15 @@ struct MarkdownBlockView: View {
                                     Text(citation.excerpt).font(.caption).foregroundStyle(Theme.ink2).lineLimit(2)
                                         .frame(maxWidth: .infinity, alignment: .topLeading)
                                 }
-                                .padding(.vertical, 6).frame(width: 210, alignment: .topLeading).minTapHeight()
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .frame(width: 196, alignment: .topLeading)
+                                .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: Theme.Radius.control)
+                                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                                }
+                                .minTapHeight()
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("citation-pill-" + citation.ref)

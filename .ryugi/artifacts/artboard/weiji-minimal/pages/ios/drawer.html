@@ -5,27 +5,28 @@
   <link rel="stylesheet" href="../tokens.css" />
   <link rel="stylesheet" href="../minimal-ios.css" />
   <style>
+    .stats-card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-separator);
+      border-radius: 10px;
+      padding: 2px 12px;
+    }
     .stats-toggle {
       display: flex;
       align-items: center;
       justify-content: space-between;
       min-height: 44px;
-      padding: 4px 4px;
-      gap: 8px;
+      gap: 6px;
       font: var(--type-meta);
       color: var(--color-text-secondary);
       font-variant-numeric: tabular-nums;
-      border-bottom: 1px solid var(--color-separator);
-    }
-    .stats-toggle.expanded {
-      border-bottom: none;
     }
     .stats-summary {
       white-space: nowrap;
       letter-spacing: 0.01em;
     }
     .stats-summary strong {
-      font-weight: 500;
+      font-weight: 600;
       color: var(--color-text);
     }
     .stats-right {
@@ -52,8 +53,8 @@
     .mini-pulse i.l4 { background: var(--heat-4); }
 
     .heat-drawer {
-      padding: 6px 4px 16px;
-      border-bottom: 1px solid var(--color-separator);
+      padding: 6px 0 10px;
+      border-top: 1px solid var(--color-separator);
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -75,9 +76,27 @@
     .heat-foot {
       display: flex;
       justify-content: space-between;
-      font: 400 12px/16px var(--font-body);
+      font: 400 11px/15px var(--font-body);
       color: var(--color-text-secondary);
       font-variant-numeric: tabular-nums;
+    }
+    .drawer-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .tag-row-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .tag-prefix {
+      color: var(--color-accent);
+      font-weight: 500;
     }
   </style>
 </head>
@@ -88,7 +107,6 @@
   <script>
     const expanded = Boolean((window.ryugiProps || {}).statsExpanded);
 
-    // 12 weeks x 5 rows = 60 crisp monochrome ink cells (frameless on warm paper)
     const levels = [
       0,1,0,2,1,0,3,1,2,0,4,3,
       1,0,2,0,1,2,0,3,1,2,1,4,
@@ -110,67 +128,76 @@
     ` : "";
 
     document.getElementById("root").innerHTML = `
-      <div style="padding:62px 24px 0;opacity:0.35;">
-        <div class="day-head">今天</div>
+      <div style="padding:62px 24px 0;opacity:0.32;">
+        <div class="day-head"><span>今天</span></div>
         <p class="note-text">去掉每条笔记外层的白卡片和分隔线后，留白本身就成了结构。</p>
       </div>
 
       <div class="scrim">
         <aside class="drawer" aria-label="筛选与设置">
-          <div class="drawer-close-row">
+          <div class="drawer-head">
+            <span class="drawer-brand">微记</span>
             <span class="nav-icon-btn" style="margin-right:-10px;" aria-label="关闭抽屉">
               <ryugi-icon symbol="xmark" name="x" size="17"></ryugi-icon>
             </span>
           </div>
 
-          <div class="stats-toggle ${expanded ? "expanded" : ""}" role="button" aria-expanded="${expanded}">
-            <span class="stats-summary"><strong>128</strong> 笔记 · <strong>42</strong> 读书 · <strong>68</strong> 天</span>
-            <span class="stats-right">
-              ${expanded ? "" : `<span class="mini-pulse" aria-hidden="true"><i class="l1"></i><i></i><i class="l2"></i><i class="l1"></i><i class="l3"></i><i class="l2"></i><i class="l4"></i></span>`}
-              <ryugi-icon symbol="${expanded ? "chevron.up" : "chevron.down"}" name="${expanded ? "chevron-up" : "chevron-down"}" size="13" style="color:var(--color-text-secondary)"></ryugi-icon>
-            </span>
-          </div>
-          ${heatHTML}
+          <div class="drawer-stack">
+            <div class="stats-card">
+              <div class="stats-toggle" role="button" aria-expanded="${expanded}">
+                <span class="stats-summary"><strong>128</strong> 笔记 · <strong>42</strong> 读书 · <strong>68</strong> 天</span>
+                <span class="stats-right">
+                  ${expanded ? "" : `<span class="mini-pulse" aria-hidden="true"><i class="l1"></i><i></i><i class="l2"></i><i class="l1"></i><i class="l3"></i><i class="l2"></i><i class="l4"></i></span>`}
+                  <ryugi-icon symbol="${expanded ? "chevron.up" : "chevron.down"}" name="${expanded ? "chevron-up" : "chevron-down"}" size="13" style="color:var(--color-text-secondary)"></ryugi-icon>
+                </span>
+              </div>
+              ${heatHTML}
+            </div>
 
-          <div class="seg-text" role="tablist" style="padding-top:16px;">
-            <span class="on">全部</span>
-            <span>随记</span>
-            <span>读书</span>
-          </div>
+            <div class="paper-seg" role="tablist" aria-label="类型筛选">
+              <span class="seg-item on">全部</span>
+              <span class="seg-item">随记</span>
+              <span class="seg-item">读书</span>
+            </div>
 
-          <div style="padding:8px 0;border-bottom:1px solid var(--color-separator);">
             <div class="plain-row">
-              <span>按日期</span>
+              <span class="tag-row-left">
+                <span class="icon-slot"><ryugi-icon symbol="calendar" name="calendar" size="16"></ryugi-icon></span>
+                <span>按日期</span>
+              </span>
               <ryugi-icon symbol="chevron.right" name="chevron-right" size="14" style="color:var(--color-text-secondary)"></ryugi-icon>
             </div>
-          </div>
 
-          <div style="padding-top:10px;display:flex;flex-direction:column;overflow:hidden;">
-            <div class="plain-row">
-              <span>#设计</span>
-              <span class="meta">24</span>
-            </div>
-            <div class="plain-row" style="padding-left:18px;color:var(--color-text-secondary);">
-              <span>极简</span>
-              <span class="meta">11</span>
-            </div>
-            <div class="plain-row" style="padding-left:18px;color:var(--color-text-secondary);">
-              <span>产品</span>
-              <span class="meta">13</span>
-            </div>
-            <div class="plain-row">
-              <span>#阅读</span>
-              <span class="meta">42</span>
-            </div>
-            <div class="plain-row">
-              <span>#思考</span>
-              <span class="meta">19</span>
+            <div style="display:flex;flex-direction:column;gap:2px;overflow:hidden;">
+              <div class="plain-row active">
+                <span class="tag-row-left"><span class="tag-prefix">#</span><span>设计</span></span>
+                <span class="meta">24</span>
+              </div>
+              <div class="plain-row" style="padding-left:26px;color:var(--color-text-secondary);">
+                <span>极简</span>
+                <span class="meta">11</span>
+              </div>
+              <div class="plain-row" style="padding-left:26px;color:var(--color-text-secondary);">
+                <span>产品</span>
+                <span class="meta">13</span>
+              </div>
+              <div class="plain-row">
+                <span class="tag-row-left"><span class="tag-prefix">#</span><span>阅读</span></span>
+                <span class="meta">42</span>
+              </div>
+              <div class="plain-row">
+                <span class="tag-row-left"><span class="tag-prefix">#</span><span>思考</span></span>
+                <span class="meta">19</span>
+              </div>
             </div>
           </div>
 
           <div class="drawer-foot">
             <div class="plain-row">
-              <span>设置</span>
+              <span class="tag-row-left">
+                <span class="icon-slot"><ryugi-icon symbol="gearshape" name="settings" size="17"></ryugi-icon></span>
+                <span class="row-title">设置</span>
+              </span>
               <ryugi-icon symbol="chevron.right" name="chevron-right" size="14" style="color:var(--color-text-secondary)"></ryugi-icon>
             </div>
           </div>

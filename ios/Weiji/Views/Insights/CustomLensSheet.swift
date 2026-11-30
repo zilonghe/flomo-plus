@@ -15,25 +15,53 @@ struct CustomLensSheet: View {
         _input = State(initialValue: input)
     }
 
+    private var canSave: Bool {
+        !saving && store.api != nil && ![input.name, input.category, input.description, input.prompt]
+            .contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
     var body: some View {
         NavigationStack {
-            Form {
-                TextField("名称", text: $input.name)
-                TextField("分类", text: $input.category)
-                TextField("描述", text: $input.description, axis: .vertical)
-                TextField("分析提示词", text: $input.prompt, axis: .vertical).lineLimit(4...12)
-                if input.id != nil { Button("删除视角", role: .destructive) { confirmDelete = true }.disabled(saving) }
-                InlineError(message: error)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    WeijiFieldBox("名称") {
+                        TextField("例如：月度复盘", text: $input.name)
+                    }
+                    WeijiFieldBox("分类") {
+                        TextField("例如：思考", text: $input.category)
+                    }
+                    WeijiFieldBox("描述") {
+                        TextField("简短说明", text: $input.description, axis: .vertical)
+                            .lineLimit(2...4)
+                    }
+                    WeijiFieldBox("分析提示词") {
+                        TextField("提示词内容", text: $input.prompt, axis: .vertical)
+                            .lineLimit(5...12)
+                    }
+                    InlineError(message: error)
+                    if input.id != nil {
+                        Button("删除视角", role: .destructive) { confirmDelete = true }
+                            .buttonStyle(.weijiDanger)
+                            .disabled(saving)
+                            .padding(.top, 8)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 18)
+                .padding(.bottom, 28)
+                .frame(maxWidth: 640, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
-            .weijiSheetBackground()
+            .scrollDismissesKeyboard(.interactively)
+            .background(Theme.canvas)
             .navigationTitle(input.id == nil ? "新视角" : "编辑视角")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") { perform(remove: false) }
-                        .disabled(saving || store.api == nil || [input.name, input.category, input.description, input.prompt]
-                            .contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+                        .fontWeight(.semibold)
+                        .disabled(!canSave)
                 }
             }
             .confirmationDialog("删除此视角？", isPresented: $confirmDelete, titleVisibility: .visible) {

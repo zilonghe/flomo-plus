@@ -85,8 +85,8 @@ struct RootTabView: View {
             .disabled(restoring)
         }
         .font(.subheadline).foregroundStyle(Theme.inverseText)
-        .padding(.horizontal, 16).background(Theme.inverseBg, in: .rect(cornerRadius: 12))
-        .padding(.horizontal, 24).padding(.bottom, 12)
+        .padding(.horizontal, 16).background(Theme.inverseBg, in: .rect(cornerRadius: Theme.Radius.group))
+        .padding(.horizontal, 20).padding(.bottom, 12)
     }
 
     private func closeSessions() { aiSessionsDrawer = false }
@@ -150,25 +150,36 @@ struct SpaceSwitcher: View {
     let store: AppStore
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 16) {
             item("笔记", .notes)
-            Text("·").foregroundStyle(Theme.ink2).accessibilityHidden(true)
             item("AI", .ai)
         }
     }
 
     @ViewBuilder
     private func item(_ title: String, _ tab: AppStore.Tab) -> some View {
-        if store.tab == tab {
-            Text(title).font(.subheadline.weight(.semibold))
+        let selected = store.tab == tab
+        if selected {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.ink)
-                .fixedSize().minTouchTarget()
+                .fixedSize()
+                .minTouchTarget()
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(Theme.ink)
+                        .frame(height: 1.5)
+                        .padding(.horizontal, 6)
+                        .offset(y: -6)
+                }
                 .accessibilityAddTraits(.isSelected)
         } else {
             Button { store.tab = tab } label: {
-                Text(title).font(.subheadline.weight(.regular))
+                Text(title)
+                    .font(.subheadline.weight(.regular))
                     .foregroundStyle(Theme.ink2)
-                    .fixedSize().minTouchTarget()
+                    .fixedSize()
+                    .minTouchTarget()
             }
             .buttonStyle(.plain)
         }
@@ -226,9 +237,9 @@ struct SideDrawer<DrawerContent: View>: ViewModifier {
                                 .clipped()
                                 .background {
                                     // Large drawer panels stay strictly opaque to prevent translucency bleed.
-                                    UnevenRoundedRectangle(bottomTrailingRadius: 24, topTrailingRadius: 24)
+                                    UnevenRoundedRectangle(bottomTrailingRadius: 16, topTrailingRadius: 16)
                                         .fill(Theme.canvas)
-                                        .shadow(color: .black.opacity(0.22), radius: 20, x: 6)
+                                        .shadow(color: .black.opacity(0.18), radius: 18, x: 4)
                                         .ignoresSafeArea()
                                 }
                                 .accessibilityAddTraits(.isModal)

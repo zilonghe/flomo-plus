@@ -2,7 +2,7 @@
 
 本项目采用 **极度极简双端统一设计语言（暖纸黑墨 / 炭纸米墨）+ Ryugi 文件化画板驱动** 管理所有 UI/UX 资产：
 - **双空间心智架构**：整站与原生 App 仅设 **笔记** 与 **AI** 两个顶层空间（取消独立漫步空间与独立洞察工作区——漫步合入统一全文阅读页，洞察视角合入 AI 空态与统一时间线历史）。
-- **iOS**：遵循 **Apple HIG** — 取消底部 Tab Bar（顶栏 `≡ ｜ 笔记 · AI ｜ ⤨`）、系统语义 Dynamic Type、≥44pt 真实触控热区、全矩阵对比度 AAA（≥7:1）。
+- **iOS**：遵循 **Apple HIG** 与「纸墨装帧分层（Editorial Inset）」——取消底部 Tab Bar（顶栏 `≡ ｜ 笔记  AI ｜ ⤨`，纯排版细下划线指示条）、克制圆角阶梯（分组卡 `10pt`、控件 `8pt`、内项 `6pt`，文字胶囊归零，禁止盒套盒）、`Theme.paper` 分组容器 + `0.5pt hairline` 极细描边 + 统一 `22pt` 细线 SF Symbols、无多余副标题说明、系统语义 Dynamic Type、≥44pt 真实触控热区、全矩阵对比度 AAA（≥7:1）。
 - **Web**：0 常驻左侧栏，单张 640px 居中素纸流、Anthropic 风格双字族排版（正文/阅读/AI 回答采用自托管 `Newsreader` 可变衬线 + 系统宋体，UI 控件保持 `Inter + PingFang SC` 无衬线，严格守住 `font-src 'self'` 零外链）、全角色 WCAG AA/AAA（≥4.5:1，正文与强调色 ≥7:1）、移动端（≤768px / 375px）≥48×48px 真实触控热区。
 
 ---
@@ -38,7 +38,7 @@ ryugi check --detail --project-dir /Users/bytedance/flomo-plus --artifact artboa
 | 语义角色 | 浅色（暖纸黑墨） | 深色（炭纸米墨） | 用途限制 |
 |---|---|---|---|
 | `bg` / `Theme.canvas` | `#FAF8F4` | `#151514` | 全局单一纸面底色 |
-| `surface` / `Theme.paper` | `#F2EFE8` | `#1F1E1C` | 仅输入框、抽屉、用户消息 |
+| `surface` / `Theme.paper` | `#F2EFE8` | `#1F1E1C` | 输入框、抽屉、用户消息、以及设置/表单/AI 视角/相关笔记/引文卡等 `10pt`/`8pt` 纸墨分组面（严禁盒套盒） |
 | `fill` / `Theme.subtle` | `#EAE6DC` | `#272623` | 悬浮与轻按底 |
 | `text` / `Theme.ink` | `#1C1B19` | `#E8E5DE` | 主墨（~15:1） |
 | `text-secondary` / `Theme.ink2` & `ink3` | `#4E4B45` | `#B0ACA3` | 次墨（≥7:1 AAA；第三层级靠 13px + 0.04em 字距区分） |
@@ -60,7 +60,7 @@ ryugi check --detail --project-dir /Users/bytedance/flomo-plus --artifact artboa
 | `web-minimal` | Web · 无侧栏素纸流 | `public/index.html`, `public/styles.css`, `public/app.js`, `public/joplin.js`, `public/weread.js` |
 | `tokens-states` | 纸墨系统 · 明暗与 AXL | `ios/Weiji/Views/Theme.swift`, `public/styles.css` |
 
-Web 笔记与 AI 共用右上角的「外观」按钮，太阳或月亮表示当前明暗。点击可选跟随系统（默认）、浅色或深色。Web 设置只保留账号、AI、数据。iOS 的外观选项仍在设置首页底部，普通字号下单行，空间不足时换行。两端都立即应用选择，并保存在本设备，与账号无关。
+Web 笔记与 AI 共用右上角的「外观」按钮，太阳或月亮表示当前明暗。点击可选跟随系统（默认）、浅色或深色。Web 设置只保留账号、AI、数据。iOS 设置首页由账号身份卡、AI/数据纸墨分组与底部 3 段「外观」分段控件组成，普通字号下单行，空间不足时换行；iOS 写作风格仅保留规则与原句管理（不含盲测）。两端都立即应用选择，并保存在本设备，与账号无关。
 
 > Android 跟进项：本轮不动 `android/`，后续按第 2 节平台中立 Token 与双空间导航同步升级 Android 客户端。
 

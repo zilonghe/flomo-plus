@@ -14,11 +14,10 @@
     const root = document.getElementById("root");
 
     const spaceHeader = (hasThread) => `
-      <header class="min-nav">
+      <header class="min-nav${hasThread ? " bordered" : ""}">
         <span class="nav-text-btn muted">历史</span>
         <nav class="space-switch" aria-label="主空间">
           <span class="inactive">笔记</span>
-          <span class="dot">·</span>
           <span class="active">AI</span>
         </nav>
         ${hasThread
@@ -38,29 +37,55 @@
       root.innerHTML = `
         ${spaceHeader(false)}
         <main class="ai-empty">
-          <div class="ai-empty-title">问问你的笔记</div>
-          <div class="lens-list" aria-label="预设视角">
-            <div class="lens-row">
-              <span>本周回顾</span>
-              <span class="scope">近 7 天 ›</span>
+          <div class="inset-group" aria-label="预设视角">
+            <div class="inset-row has-icon">
+              <div class="inset-row-main">
+                <span class="icon-slot"><ryugi-icon symbol="calendar" name="calendar" size="16"></ryugi-icon></span>
+                <span class="row-title">本周回顾</span>
+              </div>
+              <span class="row-tail">
+                <span class="row-value">近 7 天</span>
+                <ryugi-icon symbol="chevron.down" name="chevron-down" size="12"></ryugi-icon>
+              </span>
             </div>
-            <div class="lens-row">
-              <span>读书脉络</span>
-              <span class="scope">本月 ›</span>
+            <div class="inset-row has-icon">
+              <div class="inset-row-main">
+                <span class="icon-slot"><ryugi-icon symbol="book.closed" name="book-open" size="16"></ryugi-icon></span>
+                <span class="row-title">读书脉络</span>
+              </div>
+              <span class="row-tail">
+                <span class="row-value">本月</span>
+                <ryugi-icon symbol="chevron.down" name="chevron-down" size="12"></ryugi-icon>
+              </span>
             </div>
-            <div class="lens-row">
-              <span>价值澄清</span>
-              <span class="scope">本月 ›</span>
+            <div class="inset-row has-icon">
+              <div class="inset-row-main">
+                <span class="icon-slot"><ryugi-icon symbol="compass" name="compass" size="16"></ryugi-icon></span>
+                <span class="row-title">价值澄清</span>
+              </div>
+              <span class="row-tail">
+                <span class="row-value">本月</span>
+                <ryugi-icon symbol="chevron.down" name="chevron-down" size="12"></ryugi-icon>
+              </span>
             </div>
-            <div class="lens-row">
-              <span>逆向思考</span>
-              <span class="scope">本月 ›</span>
+            <div class="inset-row has-icon">
+              <div class="inset-row-main">
+                <span class="icon-slot"><ryugi-icon symbol="arrow.triangle.branch" name="git-branch" size="16"></ryugi-icon></span>
+                <span class="row-title">逆向思考</span>
+              </div>
+              <span class="row-tail">
+                <span class="row-value">本月</span>
+                <ryugi-icon symbol="chevron.down" name="chevron-down" size="12"></ryugi-icon>
+              </span>
             </div>
           </div>
         </main>
         <div class="ai-composer-wrap">
-          <div class="ai-input-bar">
-            <span class="ai-input-placeholder">输入问题，或打 @ 引用笔记</span>
+          <div class="ai-input-dock">
+            <span class="dock-at-btn" aria-label="引用笔记">
+              <ryugi-icon symbol="at" name="at-sign" size="16"></ryugi-icon>
+            </span>
+            <span class="ai-input-placeholder">问问你的笔记…</span>
             <span class="send-circle" style="opacity:0.35;" aria-label="发送">
               <ryugi-icon symbol="arrow.up" name="arrow-up" size="16"></ryugi-icon>
             </span>
@@ -72,15 +97,24 @@
         ${spaceHeader(true)}
         <main class="ai-stream">
           <div class="msg-user">本周回顾（近 7 天）</div>
-          <div class="msg-ref-line">正在检索本周笔记…</div>
+          <div class="msg-ref-row">
+            <ryugi-icon symbol="magnifyingglass" name="search" size="13"></ryugi-icon>
+            <span>正在检索本周笔记…</span>
+          </div>
           <article class="msg-ai">
             <p>你这一周的记录明显收敛到同一个命题：怎样在保留完整能力的前提下，把界面噪音减到接近零…</p>
           </article>
         </main>
         <div class="ai-composer-wrap">
-          <div class="override-hint">本次模型：GPT-6.2 Astra</div>
-          <div class="ai-input-bar">
-            <span class="ai-input-placeholder">顺便把下周计划也理一下</span>
+          <div class="override-hint">
+            <ryugi-icon symbol="cpu" name="cpu" size="12"></ryugi-icon>
+            <span>本次模型：GPT-6.2 Astra</span>
+          </div>
+          <div class="ai-input-dock">
+            <span class="dock-at-btn" aria-label="引用笔记">
+              <ryugi-icon symbol="at" name="at-sign" size="16"></ryugi-icon>
+            </span>
+            <span class="ai-input-placeholder" style="color:var(--color-text);">顺便把下周计划也理一下</span>
             <span class="send-circle stop" aria-label="停止生成">
               <ryugi-icon symbol="stop.fill" name="square" size="12"></ryugi-icon>
             </span>
@@ -105,16 +139,32 @@
         ${spaceHeader(true)}
         <main class="ai-stream">
           <div class="msg-user">本周回顾（近 7 天）</div>
-          <div class="msg-ref-line">参考了 4 条笔记 ›</div>
+          <div class="msg-ref-row">
+            <ryugi-icon symbol="doc.text.magnifyingglass" name="file-search" size="13"></ryugi-icon>
+            <span>参考了 4 条笔记</span>
+            <ryugi-icon symbol="chevron.right" name="chevron-right" size="12"></ryugi-icon>
+          </div>
           <article class="msg-ai">
             <p>你本周反复在思考一件事：<strong>把界面从「功能面板」还原回「素纸」</strong>。</p>
             <p>第一，你发现卡片边框和分隔线都在消耗注意力，留白与按天分组已经足够撑起秩序 <span class="inline-cite">[1]</span>。</p>
-            <p>第二，漫步和洞察不需要独立的导航空间——相关记忆挂在每篇正文下方，视角直接融进 AI 空态，就能去掉一半跳板 <span class="inline-cite">[2]</span>。</p>
-            <p>下一步可以把这份精简先在画板上跑通明暗与大字号，确认没有误触再动手改双端。</p>
+            <p>第二，漫步和洞察不需要独立的导航空间——相关记忆挂在每篇正文下方，视角直接融进 AI 空态 <span class="inline-cite">[2]</span>。</p>
           </article>
+          <div class="cite-strip" aria-label="引用来源">
+            <div class="cite-card">
+              <div class="cite-card-head"><span class="cite-card-num">[1]</span><span class="cite-card-title">今天 · 14:20</span></div>
+              <div class="cite-card-excerpt">去掉每条笔记外层的白卡片和分隔线后，留白本身就成了结构。</div>
+            </div>
+            <div class="cite-card">
+              <div class="cite-card-head"><span class="cite-card-num">[2]</span><span class="cite-card-title">《设计心理学》</span></div>
+              <div class="cite-card-excerpt">真正的简洁不是删掉必要功能，而是删掉让人分心的装饰。</div>
+            </div>
+          </div>
         </main>
         <div class="ai-composer-wrap">
-          <div class="ai-input-bar">
+          <div class="ai-input-dock">
+            <span class="dock-at-btn" aria-label="引用笔记">
+              <ryugi-icon symbol="at" name="at-sign" size="16"></ryugi-icon>
+            </span>
             <span class="ai-input-placeholder">继续追问…</span>
             <span class="send-circle" aria-label="发送">
               <ryugi-icon symbol="arrow.up" name="arrow-up" size="16"></ryugi-icon>

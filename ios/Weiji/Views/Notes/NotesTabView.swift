@@ -7,12 +7,19 @@ struct NotesTabView: View {
     @Binding var showDatePicker: Bool
     @State private var draftDate = Date()
     @State private var searchPresented = false
+    @State private var scrolled = false
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if !searchPresented { header }
-                NotesList(store: store, noteZoom: noteZoom, sidebar: sidebar, activateSearch: { searchPresented = true })
+                if !searchPresented {
+                    header
+                        .overlay(alignment: .bottom) {
+                            if scrolled { WeijiHairline() }
+                        }
+                }
+                NotesList(store: store, noteZoom: noteZoom, sidebar: sidebar,
+                          scrolled: $scrolled, activateSearch: { searchPresented = true })
             }
             .background(Theme.canvas.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
@@ -38,7 +45,7 @@ struct NotesTabView: View {
                 .disabled(store.api == nil || store.index.entries.isEmpty)
         }
         .padding(.horizontal, 14)
-        .frame(minHeight: 48)
+        .frame(minHeight: 50)
         .accessibilityAction(named: Text("搜索")) { searchPresented = true }
     }
 
@@ -62,6 +69,7 @@ struct NotesTabView: View {
                         store.filter.day = Self.dayFormatter.string(from: draftDate)
                         showDatePicker = false
                     }
+                    .fontWeight(.semibold)
                 }
             }
         }
@@ -78,6 +86,14 @@ struct NotesTabView: View {
         return formatter
     }
 
+    static var timeFormatter: DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = Calendar.current.timeZone
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }
 }
 
 extension NoteFilter {
@@ -111,6 +127,7 @@ private struct NotesList: View {
     let store: AppStore
     let noteZoom: Namespace.ID
     let sidebar: Bool
+    @Binding var scrolled: Bool
     let activateSearch: () -> Void
     @Environment(\.isSearching) private var isSearching
     @Environment(\.dismissSearch) private var dismissSearch
@@ -119,9 +136,22 @@ private struct NotesList: View {
     var body: some View {
         VStack(spacing: 0) {
             if store.isOffline {
-                Text("离线 · 仅可浏览已同步笔记")
-                    .font(.footnote).foregroundStyle(Theme.ink2)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24)
+                HStack(spacing: 8) {
+                    WeijiIconSlot("wifi.slash", font: .caption)
+                    Text("离线 · 仅可浏览已同步笔记")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.ink2)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 38)
+                .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.Radius.control)
+                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 6)
             }
             if store.filter != NoteFilter() { filterLine }
             InlineError(message: store.error).padding(.horizontal, 24)
@@ -133,6 +163,7 @@ private struct NotesList: View {
     private var stream: some View {
         let calendar = Calendar.current
         let formatter = NotesTabView.dayFormatter
+        let timeFormatter = NotesTabView.timeFormatter
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let seconds = ISO8601DateFormatter()
@@ -142,25 +173,42 @@ private struct NotesList: View {
                 .map { formatter.string(from: $0) } ?? String(note.createdAt.prefix(10))
         }
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 44) {
+            LazyVStack(alignment: .leading, spacing: 40) {
                 if notes.isEmpty && !store.syncing {
-                    Text("暂无笔记").foregroundStyle(Theme.ink2)
-                        .frame(maxWidth: .infinity).padding(.top, 48)
+                    VStack(spacing: 10) {
+                        Image(systemName: "doc.text")
+                            .font(.title3)
+                            .foregroundStyle(Theme.ink2)
+                            .accessibilityHidden(true)
+                        Text("暂无笔记")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.ink2)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 72)
                 }
                 ForEach(grouped.keys.sorted(by: >), id: \.self) { day in
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 14) {
                         Text(dayTitle(day, formatter: formatter, calendar: calendar))
-                            .font(.footnote).tracking(0.5).foregroundStyle(Theme.ink2)
+                            .font(.footnote.weight(.semibold))
+                            .tracking(0.5)
+                            .foregroundStyle(Theme.ink2)
                             .accessibilityAddTraits(.isHeader)
-                        LazyVStack(alignment: .leading, spacing: 30) {
+                        LazyVStack(alignment: .leading, spacing: 20) {
                             ForEach(grouped[day] ?? []) { note in
+                                let timeText = (iso.date(from: note.createdAt) ?? seconds.date(from: note.createdAt))
+                                    .map { timeFormatter.string(from: $0) }
                                 Button {
                                     Task { await store.openNote(note.id, from: .notes) }
                                 } label: {
-                                    NoteCardContent(note: note)
-                                        .frame(maxWidth: .infinity, alignment: .leading).minTapHeight()
+                                    NoteCardContent(note: note, timeText: timeText)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 6)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .minTapHeight()
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.weijiRow(radius: Theme.Radius.control))
+                                .padding(.horizontal, -8)
                                 .environment(\.openURL, OpenURLAction { url in
                                     guard let tag = TagParser.tagPath(from: url) else { return .systemAction }
                                     store.openTag(tag)
@@ -180,7 +228,10 @@ private struct NotesList: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 1
-        } action: { _, isTop in atTop = isTop }
+        } action: { _, isTop in
+            atTop = isTop
+            scrolled = !isTop
+        }
         .simultaneousGesture(DragGesture().onEnded { value in
             let y = value.translation.height
             guard atTop, !sidebar, !isSearching, y > abs(value.translation.width) else { return }
@@ -192,9 +243,9 @@ private struct NotesList: View {
         .overlay(alignment: .bottomTrailing) {
             if store.api != nil && store.deletedUndoNote == nil {
                 Button { store.showComposer = true } label: {
-                    Image(systemName: "plus").font(.title2.weight(.medium))
+                    Image(systemName: "plus").font(.title3.weight(.semibold))
                         .foregroundStyle(Theme.inverseText)
-                        .frame(width: 54, height: 54)
+                        .frame(width: 52, height: 52)
                         .background { Circle().fill(Theme.inverseBg).shadow(color: .black.opacity(0.14), radius: 8, y: 4) }
                         .contentShape(Circle())
                 }
@@ -222,24 +273,46 @@ private struct NotesList: View {
 
     private var filterLine: some View {
         let titles = NoteFilter.Dimension.allCases.compactMap { $0.label(in: store.filter) }
-        return HStack {
+        return HStack(spacing: 8) {
             Text("筛选：" + titles.joined(separator: " · "))
-                .font(.footnote).foregroundStyle(Theme.ink2)
+                .font(.footnote)
+                .foregroundStyle(Theme.ink2)
+                .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button { store.filter = NoteFilter() } label: {
-                Text("清除").font(.subheadline).foregroundStyle(Theme.ink).fixedSize().minTouchTarget()
-            }.buttonStyle(.plain)
+                Text("清除")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize()
+                    .minTouchTarget()
+            }
+            .buttonStyle(.plain)
         }
-        .padding(.horizontal, 24)
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .frame(minHeight: 40)
+        .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.Radius.control)
+                .strokeBorder(Theme.hairline, lineWidth: 0.5)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 6)
     }
-
 }
 
 struct NoteCardContent: View {
     let note: Note
+    var timeText: String? = nil
+
+    private var metaLine: String? {
+        let book = note.reading?.bookTitle.flatMap { $0.isEmpty ? nil : "《\($0)》" }
+        let parts = [book, timeText].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(Self.highlightingTags(note.body, linkTags: true))
                 .font(.callout).foregroundStyle(Theme.ink)
                 .lineSpacing(6).lineLimit(4).multilineTextAlignment(.leading)
@@ -250,9 +323,13 @@ struct NoteCardContent: View {
                         Rectangle().fill(Theme.quoteBar).frame(width: 1.5).accessibilityHidden(true)
                     }
                 }
-            if let book = note.reading?.bookTitle, !book.isEmpty {
-                Text("《\(book)》").font(.footnote).tracking(0.5).foregroundStyle(Theme.ink2)
-                    .padding(.leading, 13)
+            if let metaLine {
+                Text(metaLine)
+                    .font(.caption)
+                    .monospacedDigit()
+                    .tracking(0.3)
+                    .foregroundStyle(Theme.ink2)
+                    .padding(.leading, note.reading == nil ? 0 : 13)
             }
         }
     }

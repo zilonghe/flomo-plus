@@ -62,8 +62,8 @@ struct QuickComposerSheet: View {
                     Button(action: save) {
                         Image(systemName: "arrow.up").font(.body.weight(.semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 36, height: 36)
-                            .background(Theme.accent.opacity(canSave ? 1 : 0.35), in: Circle())
+                            .frame(width: 34, height: 34)
+                            .background(Theme.accent.opacity(canSave ? 1 : 0.35), in: .rect(cornerRadius: Theme.Radius.control))
                             .minTouchTarget()
                     }
                     .buttonStyle(.plain)
@@ -73,6 +73,7 @@ struct QuickComposerSheet: View {
                 }
                 .padding(.horizontal, 14)
                 .background(Theme.canvas)
+                .overlay(alignment: .bottom) { WeijiHairline() }
             }
             .task { focused = true }
         }
@@ -143,12 +144,19 @@ struct NoteTagAccessoryBar: View {
                             Button {
                                 applySuggestion(tag)
                             } label: {
-                                HStack(spacing: 3) {
+                                HStack(spacing: 2) {
                                     Text("#").foregroundStyle(Theme.active)
                                     Text(tag).foregroundStyle(Theme.ink)
                                 }
                                 .font(Theme.TypeScale.meta.weight(.medium))
-                                .padding(.horizontal, 8).minTouchTarget()
+                                .padding(.horizontal, 10)
+                                .frame(minHeight: 34)
+                                .background(Theme.canvas, in: .rect(cornerRadius: Theme.Radius.inner))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: Theme.Radius.inner)
+                                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                                }
+                                .minTouchTarget()
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("composer-tag-suggestion-\(tag)")

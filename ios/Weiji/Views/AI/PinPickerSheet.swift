@@ -9,34 +9,56 @@ struct PinPickerSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                ForEach(results.prefix(displayCount)) { note in
-                    let selected = store.chat.pins.contains(note.id)
-                    Button {
-                        store.chat.togglePin(note.id)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Text(note.body).font(.subheadline).foregroundStyle(Theme.ink).lineLimit(2).lineSpacing(2)
-                            Spacer(minLength: 8)
-                            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                .font(.title3).foregroundStyle(selected ? Theme.ink : Theme.ink2)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(results.prefix(displayCount).enumerated()), id: \.element.id) { idx, note in
+                        let selected = store.chat.pins.contains(note.id)
+                        if idx > 0 { WeijiHairline(leadingInset: 20) }
+                        Button {
+                            store.chat.togglePin(note.id)
+                        } label: {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(note.body)
+                                        .font(.subheadline)
+                                        .foregroundStyle(Theme.ink)
+                                        .lineLimit(2)
+                                        .lineSpacing(3)
+                                    Text(note.reading?.bookTitle.map { "《\($0)》" } ?? String(note.createdAt.prefix(10)))
+                                        .font(.caption)
+                                        .monospacedDigit()
+                                        .foregroundStyle(Theme.ink2)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3)
+                                    .foregroundStyle(selected ? Theme.active : Theme.ink2)
+                                    .accessibilityHidden(true)
+                            }
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 10)
+                            .background(selected ? Theme.paper : Color.clear)
+                            .minTapHeight()
                         }
-                        .padding(.vertical, 2)
-                        .minTapHeight()
-                    }
-                    .buttonStyle(.plain)
-                    .listRowBackground(Theme.canvas)
-                    .disabled(!selected && store.chat.pins.count >= 10)
-                    .onAppear {
-                        if displayCount < results.count && results[displayCount - 1].id == note.id { displayCount += 50 }
+                        .buttonStyle(.weijiRow)
+                        .disabled(!selected && store.chat.pins.count >= 10)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .onAppear {
+                            if displayCount < results.count && results[displayCount - 1].id == note.id { displayCount += 50 }
+                        }
                     }
                 }
             }
-            .weijiSheetBackground()
+            .background(Theme.canvas)
             .searchable(text: $query, prompt: "搜索笔记")
             .navigationTitle("引用笔记 · \(store.chat.pins.count)/10")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }.fontWeight(.semibold)
+                }
+            }
             .task(id: query) {
                 let index = store.index
                 let text = query

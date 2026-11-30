@@ -1,26 +1,30 @@
 import SwiftUI
 
 struct ProfileWorkspaceView: View {
+    private enum Tab: String, CaseIterable, Identifiable {
+        case profile, style
+        var id: Self { self }
+        var title: String { self == .profile ? "个人画像" : "写作风格" }
+    }
+
     let store: AppStore
     @Environment(\.dynamicTypeSize) private var dynamicType
-    @State private var showStyle = false
+    @State private var tab: Tab
     @State private var draft = ""
     @State private var editing = false
     @State private var confirmClear = false
     private var insights: InsightsStore { store.insights }
 
+    init(store: AppStore, initialShowStyle: Bool = false) {
+        self.store = store
+        _tab = State(initialValue: initialShowStyle ? .style : .profile)
+    }
+
     var body: some View {
-        let layout = dynamicType.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(spacing: 8))
         VStack(spacing: 0) {
-            layout {
-                sectionButton("个人画像", selected: !showStyle) { showStyle = false }
-                sectionButton("写作风格", selected: showStyle) { showStyle = true }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 24)
-            if showStyle {
+            WeijiUnderlineTabs(tabs: Tab.allCases, selection: tab, title: \.title) { tab = $0 }
+                .padding(.horizontal, 20)
+            if tab == .style {
                 WritingStyleWorkspaceView(store: store, accountAPI: store.api)
                     .id(store.api.map { ObjectIdentifier($0) })
             } else {
@@ -28,73 +32,96 @@ struct ProfileWorkspaceView: View {
             }
         }
         .background(Theme.canvas.ignoresSafeArea())
-        .navigationTitle(showStyle ? "写作风格" : "个人画像")
-    }
-
-    private func sectionButton(_ title: String, selected: Bool, select: @escaping () -> Void) -> some View {
-        Button(action: select) {
-            Text(title).font(.subheadline.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Theme.inverseText : Theme.ink2)
-                .padding(.horizontal, 12)
-                .minTouchTarget()
-                .background(selected ? Theme.inverseBg : Color.clear, in: .rect(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .navigationTitle(tab.title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var profile: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Toggle("对话时结合个人画像", isOn: Binding(
-                    get: { insights.profile?.enabled == true },
-                    set: { enabled in
-                        if let api = store.api { insights.saveProfile(ProfileEdit(enabled: enabled), api: api) }
-                    }
-                ))
-                .tint(Theme.inverseBg)
-                .disabled(insights.savingProfile || insights.generatingProfile || store.api == nil)
-                .minTapHeight()
-                .accessibilityIdentifier("profile-enable-toggle")
-                Rectangle().fill(Theme.hairline).frame(height: 1)
+            VStack(alignment: .leading, spacing: 20) {
+                WeijiInsetGroup {
+                    Toggle("对话时结合个人画像", isOn: Binding(
+                        get: { insights.profile?.enabled == true },
+                        set: { enabled in
+                            if let api = store.api { insights.saveProfile(ProfileEdit(enabled: enabled), api: api) }
+                        }
+                    ))
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Theme.ink)
+                    .tint(Theme.inverseBg)
+                    .disabled(insights.savingProfile || insights.generatingProfile || store.api == nil)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 50)
+                    .accessibilityIdentifier("profile-enable-toggle")
+                }
 
                 InlineError(message: insights.profileError)
+
                 if editing {
-                    TextField("个人画像", text: $draft, axis: .vertical)
-                        .font(.body)
-                        .foregroundStyle(Theme.ink)
-                        .lineLimit(8...)
-                        .onChange(of: draft) { _, value in
-                            if value.utf16.count > 6000 { draft = clippedUTF16(value, to: 6000) }
-                        }
-                    HStack {
-                        action("取消") { editing = false }.disabled(insights.savingProfile)
-                        Spacer()
-                        action("保存") { save() }
+                    WeijiFieldBox {
+                        TextField("个人画像", text: $draft, axis: .vertical)
+                            .font(.body)
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(6...)
+                            .onChange(of: draft) { _, value in
+                                if value.utf16.count > 6000 { draft = clippedUTF16(value, to: 6000) }
+                            }
+                    }
+                    HStack(spacing: 8) {
+                        Button("取消") { editing = false }
+                            .buttonStyle(.weijiSecondaryWide)
+                            .disabled(insights.savingProfile)
+                        Button("保存") { save() }
+                            .buttonStyle(.weijiPrimaryWide)
                             .disabled(insights.savingProfile)
                             .accessibilityIdentifier("profile-save-button")
                     }
                 } else {
-                    Text(insights.profileText.isEmpty ? "暂无个人画像" : insights.profileText)
-                        .font(.body).foregroundStyle(insights.profileText.isEmpty ? Theme.ink2 : Theme.ink)
-                        .lineSpacing(6).textSelection(.enabled)
+                    VStack(alignment: .leading, spacing: 0) {
+                        WeijiHairline()
+                        Text(insights.profileText.isEmpty ? "暂无个人画像" : insights.profileText)
+                            .font(.body)
+                            .foregroundStyle(insights.profileText.isEmpty ? Theme.ink2 : Theme.ink)
+                            .lineSpacing(6)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 16)
+                        WeijiHairline()
+                    }
+
                     if insights.generatingProfile {
-                        action("停止") { insights.stopProfile() }.accessibilityIdentifier("profile-stop-button")
+                        Button("停止") { insights.stopProfile() }
+                            .buttonStyle(.weijiPrimaryWide)
+                            .accessibilityIdentifier("profile-stop-button")
                     } else {
-                        action("编辑") { draft = insights.profileText; editing = true }
+                        let pair = dynamicType.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(spacing: 8))
+                            : AnyLayout(HStackLayout(spacing: 8))
+                        pair {
+                            Button("编辑") { draft = insights.profileText; editing = true }
+                                .buttonStyle(.weijiSecondaryWide)
+                                .disabled(insights.savingProfile || store.api == nil)
+                                .accessibilityIdentifier("profile-edit-button")
+                            Button("重新生成") {
+                                if let api = store.api { insights.generateProfile(api: api, options: store.options) }
+                            }
+                            .buttonStyle(.weijiPrimaryWide)
                             .disabled(insights.savingProfile || store.api == nil)
-                            .accessibilityIdentifier("profile-edit-button")
-                        action("重新生成") {
-                            if let api = store.api { insights.generateProfile(api: api, options: store.options) }
+                            .accessibilityIdentifier("profile-generate-button")
                         }
-                        .disabled(insights.savingProfile || store.api == nil)
-                        .accessibilityIdentifier("profile-generate-button")
-                        action("清空画像", color: Theme.danger) { confirmClear = true }
-                            .disabled(insights.savingProfile || store.api == nil || insights.profileText.isEmpty)
+
+                        if !insights.profileText.isEmpty {
+                            Button("清空画像", role: .destructive) { confirmClear = true }
+                                .buttonStyle(.weijiDanger)
+                                .disabled(insights.savingProfile || store.api == nil)
+                                .padding(.top, 8)
+                        }
                     }
                 }
             }
-            .padding(.horizontal, 24).padding(.vertical, 16)
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, 28)
             .frame(maxWidth: 640, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
@@ -104,10 +131,6 @@ struct ProfileWorkspaceView: View {
                 if let api = store.api { insights.saveProfile(ProfileEdit(content: "", enabled: false), api: api) }
             }
         }
-    }
-
-    private func action(_ title: String, color: Color = Theme.ink, perform: @escaping () -> Void) -> some View {
-        Button(action: perform) { Text(title).foregroundStyle(color).minTouchTarget() }.buttonStyle(.plain)
     }
 
     private func save() {

@@ -120,7 +120,11 @@ struct NoteReaderView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
-        .safeAreaInset(edge: .top, spacing: 0) { readerToolbar.background(Theme.canvas) }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            readerToolbar
+                .background(Theme.canvas)
+                .overlay(alignment: .bottom) { WeijiHairline() }
+        }
         .interactiveDismissDisabled(isEditingOrSaving)
         .confirmationDialog("删除这条笔记？", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("删除", role: .destructive, action: delete)
@@ -160,38 +164,54 @@ struct NoteReaderView: View {
     private var relatedNotes: some View {
         if let result = store.walk.result, result.focus.id == displayedNote.id, !result.related.isEmpty {
             let visit = readerVisit, focus = result.focus.id
-            VStack(alignment: .leading, spacing: 12) {
-                Rectangle().fill(Theme.hairline).frame(height: 1)
-                Text("相关笔记").font(.footnote).tracking(0.5).foregroundStyle(Theme.ink2)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(result.related.prefix(3)) { item in
-                    HStack(alignment: .center, spacing: 8) {
-                        Button {
-                            if let note = store.notesById[item.id] { navigate(to: note) }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.note.body).font(.callout).foregroundStyle(Theme.ink).lineLimit(2)
-                                Text(item.note.reading?.bookTitle.map { "《\($0)》" } ?? String(item.note.createdAt.prefix(10)))
-                                    .font(.footnote).foregroundStyle(Theme.ink2)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading).minTapHeight()
-                        }
-                        .buttonStyle(.plain)
-                        if store.walk.feedbackLoaded, !store.isOffline, let api = store.api {
+            let items = Array(result.related.prefix(3))
+            VStack(alignment: .leading, spacing: 10) {
+                WeijiSectionKicker("相关笔记")
+                WeijiInsetGroup {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
+                        if idx > 0 { WeijiHairline(leadingInset: 14) }
+                        HStack(alignment: .center, spacing: 4) {
                             Button {
-                                shuffleMessage = nil
-                                Task { await store.walk.dismissRelated(item, focusNoteId: focus, api: api, visit: visit) }
+                                if let note = store.notesById[item.id] { navigate(to: note) }
                             } label: {
-                                Image(systemName: "xmark").font(.footnote).foregroundStyle(Theme.ink2).minTouchTarget()
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.note.body)
+                                        .font(.subheadline)
+                                        .foregroundStyle(Theme.ink)
+                                        .lineLimit(2)
+                                        .lineSpacing(3)
+                                    Text(item.note.reading?.bookTitle.map { "《\($0)》" } ?? String(item.note.createdAt.prefix(10)))
+                                        .font(.caption)
+                                        .monospacedDigit()
+                                        .foregroundStyle(Theme.ink2)
+                                }
+                                .padding(.leading, 14)
+                                .padding(.trailing, 6)
+                                .padding(.vertical, 10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .minTapHeight()
                             }
-                            .buttonStyle(.plain)
-                            .disabled(!store.walk.canWriteFeedback(api: api))
-                            .accessibilityLabel("减少此类相关笔记")
+                            .buttonStyle(.weijiRow)
+
+                            if store.walk.feedbackLoaded, !store.isOffline, let api = store.api {
+                                Button {
+                                    shuffleMessage = nil
+                                    Task { await store.walk.dismissRelated(item, focusNoteId: focus, api: api, visit: visit) }
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.ink2)
+                                        .minTouchTarget()
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(!store.walk.canWriteFeedback(api: api))
+                                .accessibilityLabel("减少此类相关笔记")
+                            }
                         }
                     }
                 }
             }
-            .padding(.top, 20)
+            .padding(.top, 24)
         }
     }
 
@@ -220,7 +240,7 @@ struct NoteReaderView: View {
             .foregroundStyle(Theme.inverseText)
             .padding(.horizontal, 12)
             .padding(.vertical, 4)
-            .background(Theme.inverseBg, in: RoundedRectangle(cornerRadius: 10))
+            .background(Theme.inverseBg, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
             .padding(.horizontal, 16)
         }
     }
@@ -258,15 +278,18 @@ struct NoteReaderView: View {
     @ViewBuilder
     private var conflictCard: some View {
         if let latest = store.notesById[displayedNote.id] {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("云端版本已更新").font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
-                Text(latest.body).font(.subheadline)
-                    .accessibilityIdentifier("detail-conflict-server-body")
-                Button("保留草稿，使用云端版本继续编辑") {
-                    draft?.review(latest)
-                    error = nil
+            WeijiInsetGroup {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("云端版本已更新").font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
+                    Text(latest.body).font(.subheadline).foregroundStyle(Theme.ink)
+                        .accessibilityIdentifier("detail-conflict-server-body")
+                    Button("保留草稿，使用云端版本继续编辑") {
+                        draft?.review(latest)
+                        error = nil
+                    }
+                    .buttonStyle(.weijiPrimaryWide)
                 }
-                .buttonStyle(.weijiPrimary)
+                .padding(14)
             }
         } else {
             Text("这条笔记已在云端删除。").foregroundStyle(Theme.ink2)

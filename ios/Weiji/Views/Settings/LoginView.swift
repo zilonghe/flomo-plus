@@ -9,6 +9,7 @@ struct LoginView: View {
     @State private var error: String?
     @State private var retry = 0
     @State private var loginBusy = false
+    @State private var showAdvanced = false
     @State private var oauth = OAuthSessionCoordinator()
 
     private var origin: String? {
@@ -29,29 +30,52 @@ struct LoginView: View {
                     WeijiLoginMark()
                     providerButtons
                     InlineError(message: error ?? store.error)
-                    DisclosureGroup("高级连接") {
-                        VStack(spacing: 12) {
-                            TextField("服务器地址", text: Binding(get: { draft.address }, set: {
-                                draft.setAddress($0, savedToken: store.savedConnectionToken(for:))
-                            }))
-                            .keyboardType(.URL)
-                            .textContentType(.URL)
-                            .accessibilityLabel("服务器地址")
-                            SecureField("手动访问令牌", text: $draft.token)
-                            Button("使用令牌连接", action: connect)
-                                .buttonStyle(.weijiPrimaryWide)
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Button {
+                            withAnimation(.easeOut(duration: 0.18)) { showAdvanced.toggle() }
+                        } label: {
+                            HStack {
+                                Text("高级连接")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(Theme.ink2)
+                                Spacer()
+                                Image(systemName: showAdvanced ? "chevron.up" : "chevron.down")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(Theme.ink2)
+                                    .accessibilityHidden(true)
+                            }
+                            .minTapHeight()
                         }
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .textFieldStyle(.roundedBorder)
-                        .padding(.top, 12)
+                        .buttonStyle(.plain)
+
+                        if showAdvanced {
+                            VStack(spacing: 12) {
+                                WeijiFieldBox("服务器地址") {
+                                    TextField("https://weiji.example.com", text: Binding(get: { draft.address }, set: {
+                                        draft.setAddress($0, savedToken: store.savedConnectionToken(for:))
+                                    }))
+                                    .keyboardType(.URL)
+                                    .textContentType(.URL)
+                                    .accessibilityLabel("服务器地址")
+                                }
+                                WeijiFieldBox("手动访问令牌") {
+                                    SecureField("输入令牌", text: $draft.token)
+                                }
+                                Button("使用令牌连接", action: connect)
+                                    .buttonStyle(.weijiSecondaryWide)
+                            }
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        }
                     }
+                    .padding(.top, 4)
+                    .overlay(alignment: .top) { WeijiHairline() }
                 }
                 .disabled(loginBusy || store.signingOut)
-                .padding(24)
-                .frame(maxWidth: 396)
+                .frame(maxWidth: 360)
                 .padding(.horizontal, 24)
-                .padding(.vertical, 18)
+                .padding(.vertical, 24)
                 .frame(maxWidth: .infinity, minHeight: geo.size.height)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -139,8 +163,8 @@ struct WeijiLoginMark: View {
             Image(systemName: "text.alignleft")
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(Theme.inverseText)
-                .frame(width: 58, height: 58)
-                .background(Theme.inverseBg, in: .rect(cornerRadius: 18))
+                .frame(width: 56, height: 56)
+                .background(Theme.inverseBg, in: .rect(cornerRadius: 12))
                 .accessibilityHidden(true)
             Text("微记").font(.largeTitle.bold()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
         }

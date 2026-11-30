@@ -46,15 +46,23 @@ struct ConnectionSettingsView: View {
     @State private var focusKeyAfterPicker = false
     @FocusState private var keyFocused: Bool
 
-    private enum Page: Hashable { case account, ai, data, profile }
+    private enum Page: Hashable { case account, ai, data, profile, writingStyle }
 
     private var modelTitle: String {
         store.selectedModelMeta?.label ?? store.options.provider.label
     }
 
-    private var accountTitle: String {
-        let host = store.configuration.flatMap { URL(string: $0.origin)?.host }
-        return [store.identity?.user.name, host].compactMap { $0 }.joined(separator: " · ")
+    private var displayName: String {
+        let name = store.identity?.user.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? "账号" : name
+    }
+
+    private var serverHost: String {
+        store.configuration.flatMap { URL(string: $0.origin)?.host } ?? ""
+    }
+
+    private var monogram: String {
+        displayName.first.map { String($0).uppercased() } ?? "W"
     }
 
     private var origin: String? {
@@ -74,16 +82,33 @@ struct ConnectionSettingsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(spacing: 0) {
-                    settingLink("账号", summary: accountTitle, destination: .account)
-                    Rectangle().fill(Theme.hairline).frame(height: 1)
-                    settingLink("AI", summary: "\(modelTitle) · \(store.insights.profile?.enabled == true ? "画像已开启" : "画像未开启")", destination: .ai)
-                    Rectangle().fill(Theme.hairline).frame(height: 1)
-                    settingLink("数据", summary: "同步 · 语义索引 · 漫步偏好", destination: .data)
-                    Rectangle().fill(Theme.hairline).frame(height: 1)
-                    appearanceRow.padding(.top, 12)
+                VStack(alignment: .leading, spacing: 20) {
+                    accountIdentityCard(interactive: true)
+
+                    WeijiInsetGroup {
+                        settingNavRow("AI", symbol: "cpu", destination: .ai)
+                        WeijiHairline(leadingInset: 48)
+                        settingNavRow("数据", symbol: "externaldrive", destination: .data)
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        WeijiSectionKicker("外观")
+                        WeijiSegmentedControl(
+                            options: AppearanceMode.allCases,
+                            selection: store.appearance,
+                            title: \.title,
+                            symbol: \.symbol,
+                            onSelect: store.setAppearance
+                        )
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("外观")
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 20)
+                .padding(.top, 18)
+                .padding(.bottom, 28)
+                .frame(maxWidth: 640, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
             .background(Theme.canvas)
             .navigationTitle("设置")
@@ -98,7 +123,8 @@ struct ConnectionSettingsView: View {
                 case .account: account
                 case .ai: ai
                 case .data: data
-                case .profile: ProfileWorkspaceView(store: store).navigationTitle("个人画像")
+                case .profile: ProfileWorkspaceView(store: store, initialShowStyle: false)
+                case .writingStyle: ProfileWorkspaceView(store: store, initialShowStyle: true)
                 }
             }
         }
@@ -109,116 +135,242 @@ struct ConnectionSettingsView: View {
         }
     }
 
-    private var appearanceRow: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                Text("外观").accessibilityHidden(true)
-                Spacer(minLength: 0)
-                HStack(spacing: 4) { appearanceOptions }
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("外观").accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) { appearanceOptions }
-            }
-        }
-        .foregroundStyle(Theme.ink)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("外观")
-    }
+    // MARK: - Root Rows
 
-    private var appearanceOptions: some View {
-        ForEach(AppearanceMode.allCases) { mode in
-            let selected = store.appearance == mode
-            Button { store.setAppearance(mode) } label: {
-                Text(mode.title)
-                    .font(.subheadline)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .padding(.horizontal, 10)
-                    .minTouchTarget()
-                    .foregroundStyle(selected ? Theme.inverseText : Theme.ink)
-                    .background(selected ? Theme.inverseBg : .clear, in: .rect(cornerRadius: 8))
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-        }
-    }
-
-    private func settingLink(_ title: String, summary: String, destination: Page) -> some View {
-        NavigationLink(value: destination) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.body.weight(.medium)).foregroundStyle(Theme.ink)
-                    if !summary.isEmpty { Text(summary).font(.footnote).foregroundStyle(Theme.ink2) }
+    @ViewBuilder
+    private func accountIdentityCard(interactive: Bool) -> some View {
+        let row = HStack(spacing: 12) {
+            Text(monogram)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 38, height: 38)
+                .background(Theme.subtle, in: .rect(cornerRadius: Theme.Radius.control))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.Radius.control)
+                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
                 }
-                Spacer()
-                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Theme.ink2).accessibilityHidden(true)
-            }
-            .padding(.vertical, 8).frame(minHeight: 56).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
+                .accessibilityHidden(true)
 
-    private var account: some View {
-        List {
-            Section("自托管服务") {
-                TextField("服务器地址", text: Binding(get: { draft.address }, set: {
-                    draft.setAddress($0, savedToken: store.savedConnectionToken(for:))
-                }), prompt: Text("https://weiji.example.com"))
-                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .disabled(loginBusy || store.signingOut)
-                if let providers, providers.authMode == "oauth", providers.publicOrigin == origin {
-                    ForEach(providers.providers) { provider in
-                        Button("用 \(provider.name) 登录") { login(provider.id) }
-                            .disabled(loginBusy || store.syncing || store.signingOut)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(displayName)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                if !serverHost.isEmpty {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(store.isOffline ? Theme.ink2 : Theme.active)
+                            .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
+                        Text(store.isOffline ? "离线 · \(serverHost)" : serverHost)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.ink2)
+                            .lineLimit(1)
                     }
                 }
-                SecureField("手动访问令牌", text: $draft.token).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .disabled(loginBusy || store.signingOut)
-                Button("测试并连接", action: connect).disabled(store.syncing || loginBusy || store.signingOut)
-                if store.syncing || loginBusy || store.signingOut { ProgressView() }
-                if let user = store.identity?.user { LabeledContent("账户", value: user.name) }
+            }
+
+            Spacer(minLength: 8)
+
+            if interactive {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Theme.ink2)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(minHeight: 62)
+        .contentShape(Rectangle())
+
+        WeijiInsetGroup {
+            if interactive {
+                NavigationLink(value: Page.account) { row }
+                    .buttonStyle(.weijiRow)
+            } else {
+                row
+            }
+        }
+    }
+
+    private func settingNavRow(_ title: String, symbol: String, value: String? = nil, destination: Page) -> some View {
+        NavigationLink(value: destination) {
+            HStack(spacing: 12) {
+                WeijiIconSlot(symbol)
+                Text(title)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Theme.ink)
+                Spacer(minLength: 8)
+                if let value, !value.isEmpty {
+                    Text(value)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.ink2)
+                        .lineLimit(1)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Theme.ink2)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 50)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.weijiRow)
+    }
+
+    // MARK: - Account Subpage
+
+    private var account: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if store.identity != nil || !serverHost.isEmpty {
+                    accountIdentityCard(interactive: false)
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    WeijiFieldBox("服务器地址") {
+                        TextField("服务器地址", text: Binding(get: { draft.address }, set: {
+                            draft.setAddress($0, savedToken: store.savedConnectionToken(for:))
+                        }), prompt: Text("https://weiji.example.com"))
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .disabled(loginBusy || store.signingOut)
+                    }
+
+                    if let providers, providers.authMode == "oauth", providers.publicOrigin == origin {
+                        ForEach(providers.providers) { provider in
+                            Button("用 \(provider.name) 登录") { login(provider.id) }
+                                .buttonStyle(.weijiPrimaryWide)
+                                .disabled(loginBusy || store.syncing || store.signingOut)
+                        }
+                    }
+                }
+
+                WeijiHairline()
+
+                VStack(alignment: .leading, spacing: 10) {
+                    WeijiFieldBox("手动访问令牌") {
+                        SecureField("输入令牌", text: $draft.token)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .disabled(loginBusy || store.signingOut)
+                    }
+
+                    Button("测试并连接", action: connect)
+                        .buttonStyle(.weijiSecondaryWide)
+                        .disabled(store.syncing || loginBusy || store.signingOut)
+                }
+
+                if store.syncing || loginBusy || store.signingOut {
+                    HStack {
+                        Spacer()
+                        ProgressView()
+                        Spacer()
+                    }
+                }
+
+                InlineError(message: error ?? store.error)
+
                 if store.identity != nil || store.isOffline {
                     Button("退出登录", role: .destructive) {
                         error = nil
                         draft.token = ""
                         Task { await store.logout() }
-                    }.disabled(loginBusy || store.signingOut)
+                    }
+                    .buttonStyle(.weijiDanger)
+                    .disabled(loginBusy || store.signingOut)
+                    .padding(.top, 12)
                 }
-                InlineError(message: error ?? store.error)
             }
-            .listRowBackground(Theme.canvas)
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, 28)
+            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
-        .listStyle(.plain)
-        .weijiSheetBackground()
+        .scrollDismissesKeyboard(.interactively)
+        .background(Theme.canvas)
         .navigationTitle("账号")
+        .navigationBarTitleDisplayMode(.inline)
         .task(id: origin) { await discoverProviders() }
     }
 
+    // MARK: - AI Subpage
+
     private var ai: some View {
-        List {
-            Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
                 if store.identity?.codexAvailable == true {
-                    Picker("模型来源", selection: Binding(get: { store.options.provider }, set: store.setProvider)) {
-                        Text(AIProvider.codex.label).tag(AIProvider.codex)
-                        Text(AIProvider.openai.label).tag(AIProvider.openai)
-                    }.minTapHeight()
+                    VStack(alignment: .leading, spacing: 8) {
+                        WeijiSectionKicker("模型来源")
+                        WeijiSegmentedControl(
+                            options: AIProvider.allCases,
+                            selection: store.options.provider,
+                            title: \.label,
+                            onSelect: store.setProvider
+                        )
+                    }
                 }
-                Button { showModelPicker = true } label: {
-                    LabeledContent("默认模型与思考深度", value: modelTitle).minTapHeight()
+
+                WeijiInsetGroup {
+                    Button { showModelPicker = true } label: {
+                        HStack(spacing: 12) {
+                            WeijiIconSlot("cpu")
+                            Text("默认模型")
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(Theme.ink)
+                            Spacer(minLength: 8)
+                            Text(modelTitle)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.ink2)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(Theme.ink2)
+                                .accessibilityHidden(true)
+                        }
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 50)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.weijiRow)
+
+                    WeijiHairline(leadingInset: 48)
+                    settingNavRow("个人画像", symbol: "person.text.rectangle", destination: .profile)
+                    WeijiHairline(leadingInset: 48)
+                    settingNavRow("写作风格", symbol: "pencil.line", destination: .writingStyle)
                 }
+
                 if store.options.provider == .openai {
-                    SecureField("OpenAI API Key", text: $apiKey)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .focused($keyFocused).minTapHeight()
+                    VStack(alignment: .leading, spacing: 10) {
+                        WeijiFieldBox("OpenAI API Key") {
+                            SecureField("sk-...", text: $apiKey)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .focused($keyFocused)
+                        }
+                        if apiKey != store.options.apiKey {
+                            Button("保存 Key") { saveKey() }
+                                .buttonStyle(.weijiPrimaryWide)
+                        }
+                    }
                 }
-                NavigationLink("个人画像", value: Page.profile).minTapHeight()
+
                 InlineError(message: aiError)
             }
-            .listRowBackground(Theme.canvas)
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, 28)
+            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
-        .listStyle(.plain)
-        .weijiSheetBackground()
+        .scrollDismissesKeyboard(.interactively)
+        .background(Theme.canvas)
         .navigationTitle("AI")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if store.options.provider == .openai && apiKey != store.options.apiKey {
                 ToolbarItem(placement: .confirmationAction) { Button("保存 Key") { saveKey() } }
@@ -239,69 +391,32 @@ struct ConnectionSettingsView: View {
         }
     }
 
+    // MARK: - Data Subpage
+
     private var data: some View {
-        List {
-            Section(store.walk.feedbackLoaded ? "漫步偏好 · \(store.walk.feedback.count)" : "漫步偏好") {
-                if store.api == nil {
-                    Text("未连接").foregroundStyle(Theme.ink2)
-                } else if store.walk.feedbackStatus == .unavailable {
-                    Text("当前服务不支持漫步偏好。").foregroundStyle(Theme.ink2)
-                } else if let api = store.api, store.walk.feedbackLoaded, !store.walk.feedback.isEmpty {
-                    ForEach(store.walk.feedback) { item in
-                        HStack {
-                            Text(item.label).foregroundStyle(Theme.ink)
-                            Spacer()
-                            Button {
-                                Task { await store.walk.removeFeedback(item.id, api: api) }
-                            } label: { Text("恢复").minTouchTarget() }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("恢复：\(item.label)")
-                        }
-                    }
-                    Button(role: .destructive) {
-                        Task { await store.walk.clearFeedback(api: api) }
-                    } label: { Text("清空全部").minTouchTarget() }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                if store.api != nil {
+                    semanticSection
                 }
-                InlineError(message: store.walk.feedbackError)
-            }
-            .disabled(store.walk.feedbackWriting)
-            if store.api != nil {
-                Section("语义索引") {
-                    if let total = semantic?.total, let indexed = semantic?.indexed {
-                        LabeledContent("已索引", value: "\(indexed) / \(total)")
-                    }
-                    Button("查询状态") { updateIndex(rebuild: false) }.disabled(indexing)
-                    Button("重建索引") { updateIndex(rebuild: true) }.disabled(indexing)
-                    if indexing { ProgressView() }
+                walkFeedbackSection
+                if store.identity?.user.role == "admin", let obsidian, obsidian.configured {
+                    obsidianSection(obsidian)
                 }
+                InlineError(message: error)
             }
-            if store.identity?.user.role == "admin", let obsidian, obsidian.configured {
-                Section("Obsidian 同步") {
-                    if let run = obsidian.lastRun {
-                        if let at = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(run.at) {
-                            LabeledContent("上次同步", value: at.formatted(date: .abbreviated, time: .shortened))
-                        } else {
-                            LabeledContent("上次同步", value: run.at)
-                        }
-                        if let stats = run.stats {
-                            Text("新增 \(stats.created) · 更新 \(stats.updated) · 冲突 \(stats.conflicts)")
-                                .font(.subheadline).foregroundStyle(Theme.ink2)
-                        }
-                        InlineError(message: run.ok ? run.indexWarning : (run.error ?? "同步失败"))
-                    }
-                    Button("立即同步 Obsidian", action: syncObsidian).disabled(obsidianBusy)
-                    if obsidianBusy || obsidian.running == true { ProgressView().accessibilityLabel("正在同步 Obsidian") }
-                    InlineError(message: obsidianError)
-                }
-            }
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, 28)
+            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
-        .listStyle(.plain)
-        .weijiSheetBackground()
+        .background(Theme.canvas)
         .navigationTitle("数据")
+        .navigationBarTitleDisplayMode(.inline)
         .task(id: store.api.map(ObjectIdentifier.init)) {
             if let api = store.api { await store.walk.loadFeedback(api: api) }
         }
-        .safeAreaInset(edge: .bottom) { InlineError(message: error).padding(.horizontal, 24) }
         .task(id: store.api.map(ObjectIdentifier.init)) {
             obsidian = nil
             obsidianError = nil
@@ -310,6 +425,158 @@ struct ConnectionSettingsView: View {
             if !Task.isCancelled, store.api === api { obsidian = status }
         }
     }
+
+    private var semanticSection: some View {
+        let trailing: String? = {
+            if let total = semantic?.total, let indexed = semantic?.indexed { return "\(indexed) / \(total)" }
+            return nil
+        }()
+        let progress: Double? = {
+            guard let total = semantic?.total, let indexed = semantic?.indexed, total > 0 else { return nil }
+            return min(1, max(0, Double(indexed) / Double(total)))
+        }()
+        return VStack(alignment: .leading, spacing: 10) {
+            WeijiSectionKicker("语义索引", trailing: trailing)
+            if let progress {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 1.5).fill(Theme.subtle)
+                        RoundedRectangle(cornerRadius: 1.5).fill(Theme.inverseBg)
+                            .frame(width: geo.size.width * progress)
+                    }
+                }
+                .frame(height: 3)
+                .accessibilityHidden(true)
+            }
+            HStack(spacing: 8) {
+                Button("查询状态") { updateIndex(rebuild: false) }
+                    .buttonStyle(.weijiSecondaryWide)
+                    .disabled(indexing)
+                Button("重建索引") { updateIndex(rebuild: true) }
+                    .buttonStyle(.weijiPrimaryWide)
+                    .disabled(indexing)
+            }
+            if indexing {
+                HStack { Spacer(); ProgressView(); Spacer() }
+            }
+        }
+    }
+
+    private var walkFeedbackSection: some View {
+        let count = store.walk.feedbackLoaded ? "\(store.walk.feedback.count)" : nil
+        return VStack(alignment: .leading, spacing: 8) {
+            WeijiSectionKicker("漫步偏好", trailing: count)
+            WeijiInsetGroup {
+                if store.api == nil {
+                    emptyRow("未连接")
+                } else if store.walk.feedbackStatus == .unavailable {
+                    emptyRow("当前服务不支持漫步偏好")
+                } else if let api = store.api, store.walk.feedbackLoaded, !store.walk.feedback.isEmpty {
+                    ForEach(Array(store.walk.feedback.enumerated()), id: \.element.id) { idx, item in
+                        if idx > 0 { WeijiHairline(leadingInset: 48) }
+                        HStack(spacing: 12) {
+                            WeijiIconSlot(feedbackSymbol(item.kind))
+                            Text(item.label)
+                                .font(.body)
+                                .foregroundStyle(Theme.ink)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button {
+                                Task { await store.walk.removeFeedback(item.id, api: api) }
+                            } label: {
+                                Text("恢复")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(Theme.active)
+                                    .minTouchTarget()
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("恢复：\(item.label)")
+                        }
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 50)
+                    }
+                    WeijiHairline()
+                    Button(role: .destructive) {
+                        Task { await store.walk.clearFeedback(api: api) }
+                    } label: {
+                        Text("清空全部")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Theme.danger)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.weijiRow)
+                } else {
+                    emptyRow("暂无屏蔽项")
+                }
+            }
+            .disabled(store.walk.feedbackWriting)
+            InlineError(message: store.walk.feedbackError)
+        }
+    }
+
+    private func obsidianSection(_ obsidian: ObsidianSyncStatus) -> some View {
+        let lastTime: String? = obsidian.lastRun.map { run in
+            if let at = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(run.at) {
+                return at.formatted(date: .abbreviated, time: .shortened)
+            }
+            return run.at
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            WeijiSectionKicker("Obsidian 同步", trailing: lastTime)
+            if let run = obsidian.lastRun {
+                if let stats = run.stats {
+                    WeijiInsetGroup {
+                        HStack(spacing: 0) {
+                            statColumn("新增", value: stats.created)
+                            WeijiHairline(axis: .vertical)
+                            statColumn("更新", value: stats.updated)
+                            WeijiHairline(axis: .vertical)
+                            statColumn("冲突", value: stats.conflicts)
+                        }
+                        .padding(.vertical, 12)
+                    }
+                }
+                InlineError(message: run.ok ? run.indexWarning : (run.error ?? "同步失败"))
+            }
+            Button("立即同步 Obsidian", action: syncObsidian)
+                .buttonStyle(.weijiSecondaryWide)
+                .disabled(obsidianBusy)
+            if obsidianBusy || obsidian.running == true {
+                HStack { Spacer(); ProgressView().accessibilityLabel("正在同步 Obsidian"); Spacer() }
+            }
+            InlineError(message: obsidianError)
+        }
+    }
+
+    private func emptyRow(_ text: String) -> some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(Theme.ink2)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .padding(.horizontal, 14)
+    }
+
+    private func statColumn(_ label: String, value: Int) -> some View {
+        VStack(spacing: 2) {
+            Text(value.formatted())
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(Theme.ink)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(Theme.ink2)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func feedbackSymbol(_ kind: WalkFeedbackKind) -> String {
+        switch kind {
+        case .tag: "number"
+        case .book: "book.closed"
+        case .note: "doc.text"
+        }
+    }
+
+    // MARK: - Actions
 
     private func finish() {
         if saveKey() { dismiss() }

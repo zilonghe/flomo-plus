@@ -1,10 +1,10 @@
 {
   "version": 1,
   "title": "微记 Weiji · 极度极简重设计提案 (AAA)",
-  "activePage": "ios-notes",
+  "activePage": "ios-ai",
   "focus": {
-    "target": "ios-notes-light",
-    "at": "2026-11-28T02:12:00Z"
+    "target": "ios-settings",
+    "at": "2026-11-30T08:05:00Z"
   },
   "pages": [
     {
@@ -54,10 +54,10 @@
     "s-ai-rules": {
       "kind": "sticky",
       "page": "ios-ai",
-      "x": 2088,
+      "x": 1566,
       "y": 1320,
       "w": 380,
-      "text": "AI 与设置极简契约：\n• 0 sparkles 图标、0 推荐问题阴影胶囊、0 AI 消息卡片框\n• 空会话隐藏无意义的「新对话」与模型胶囊（单次覆盖才静默露出）\n• 检索过程默认折叠为单行「参考了 4 条笔记 ›」\n• 在途流切换弹窗保护与草稿隔离完整保留\n• 设置去掉「高级」杂物屉与 5 色换肤，个人画像归「设置 › AI」可读改清空"
+      "text": "AI 与设置 · 纸墨装帧分层契约：\n• 0 渐变、0 毛玻璃、0 sparkles、0 彩色方块图标\n• 暖纸黑墨分层：canvas 素纸底 + paper 宣纸分组卡 + 1px hairline 微描边\n• 统一 22pt 细线 SF Symbols、纸墨分段滑块、一体化 AI 输入底座\n• 设置中心：账号身份卡 + 纸墨分组（AI / 数据）+ 3 段外观分段，子页全面告别裸 List(.plain)\n• 在途流切换弹窗保护、草稿隔离、个人画像与写作风格闭环完整保留"
     },
     "t-web-min": {
       "kind": "title",
@@ -228,26 +228,62 @@
         "state": "guard"
       }
     },
-    "ios-settings": {
+    "ios-settings-account": {
       "file": "pages/ios/settings.html",
       "page": "ios-ai",
       "x": 0,
       "y": 1320,
       "w": 402,
       "h": 874,
-      "title": "05 设置 · 外观（跟随系统 / 浅色 / 深色）",
+      "title": "05a 设置 › 账号 · 会话卡与自托管连接",
       "props": {
-        "view": "root"
+        "view": "account"
       }
     },
-    "ios-settings-profile": {
+    "ios-settings": {
       "file": "pages/ios/settings.html",
       "page": "ios-ai",
       "x": 522,
       "y": 1320,
       "w": 402,
       "h": 874,
-      "title": "06 设置 › AI › 个人画像（可读改清空）",
+      "title": "05 设置首页 · 账号身份卡 + 纸墨分组 + 外观分段",
+      "props": {
+        "view": "root"
+      }
+    },
+    "ios-settings-data": {
+      "file": "pages/ios/settings.html",
+      "page": "ios-ai",
+      "x": 1044,
+      "y": 1320,
+      "w": 402,
+      "h": 874,
+      "title": "05c 设置 › 数据 · 语义索引 / 漫步偏好 / Obsidian",
+      "props": {
+        "view": "data"
+      }
+    },
+    "ios-settings-ai": {
+      "file": "pages/ios/settings.html",
+      "page": "ios-ai",
+      "x": 522,
+      "y": 2380,
+      "w": 402,
+      "h": 874,
+      "title": "05b 设置 › AI · 模型来源与个性表达",
+      "props": {
+        "view": "ai"
+      }
+    },
+    "ios-settings-profile": {
+      "file": "pages/ios/settings.html",
+      "page": "ios-ai",
+      "x": 1044,
+      "y": 2380,
+      "w": 402,
+      "h": 874,
+      "title": "06 设置 › AI › 个人画像（纸墨分段 + 操作组）",
       "props": {
         "view": "profile"
       }
@@ -255,26 +291,11 @@
     "ios-settings-writing-style": {
       "file": "pages/ios/writing-style.html",
       "page": "ios-ai",
-      "x": 1044,
-      "y": 1320,
-      "w": 402,
-      "h": 874,
-      "title": "07 写作风格 · 管理与盲测",
-      "props": {
-        "state": "blind"
-      }
-    },
-    "ios-settings-style-reveal": {
-      "file": "pages/ios/writing-style.html",
-      "page": "ios-ai",
       "x": 1566,
-      "y": 1320,
+      "y": 2380,
       "w": 402,
       "h": 874,
-      "title": "08 写作风格 · 投票揭晓",
-      "props": {
-        "state": "reveal"
-      }
+      "title": "07 写作风格 · 规则与原句"
     },
     "web-mobile": {
       "file": "pages/web/mobile.html",
@@ -491,15 +512,25 @@
       "to": "ios-settings-writing-style",
       "label": "切换写作风格"
     },
-    "e-style-reveal": {
-      "from": "ios-settings-writing-style",
-      "to": "ios-settings-style-reveal",
-      "label": "盲测投票后揭晓"
+    "e-settings-account": {
+      "from": "ios-settings",
+      "to": "ios-settings-account",
+      "label": "点账号身份卡"
+    },
+    "e-settings-ai": {
+      "from": "ios-settings",
+      "to": "ios-settings-ai",
+      "label": "点「AI」"
+    },
+    "e-settings-data": {
+      "from": "ios-settings",
+      "to": "ios-settings-data",
+      "label": "点「数据」"
     },
     "e-settings-profile": {
-      "from": "ios-settings",
+      "from": "ios-settings-ai",
       "to": "ios-settings-profile",
-      "label": "点「AI」› 个人画像"
+      "label": "点「个人画像 / 写作风格」"
     },
     "e-web-reader": {
       "from": "web-notes",

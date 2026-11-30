@@ -66,13 +66,16 @@ struct AIChatView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 header(hasConversation: hasConversation)
+                    .overlay(alignment: .bottom) {
+                        if hasConversation || chat.sending { WeijiHairline() }
+                    }
                 if !chat.pins.isEmpty { pins(chat) }
                 if hasConversation || chat.sending {
                     messages(chat, turns: turns)
                 } else {
                     emptyState(chat)
                 }
-                InlineError(message: chat.error).padding(.horizontal, 24)
+                InlineError(message: chat.error).padding(.horizontal, 20)
                 composer(chat)
             }
             .background(Theme.canvas.ignoresSafeArea())
@@ -126,7 +129,7 @@ struct AIChatView: View {
             }
         }
         .padding(.horizontal, 14)
-        .frame(minHeight: 48)
+        .frame(minHeight: 50)
     }
 
     private var historyButton: some View {
@@ -138,7 +141,7 @@ struct AIChatView: View {
                 Text("历史").fixedSize()
                 Image(systemName: "clock.arrow.circlepath")
             }
-            .font(.subheadline).foregroundStyle(Theme.ink).minTouchTarget()
+            .font(.subheadline).foregroundStyle(Theme.ink2).minTouchTarget()
         }
         .buttonStyle(.plain)
         .disabled(store.api == nil)
@@ -199,18 +202,35 @@ struct AIChatView: View {
 
     private func pins(_ chat: AIChatStore) -> some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 14) {
+            HStack(spacing: 8) {
                 ForEach(chat.pins, id: \.self) { id in
                     Button { openNote(id) } label: {
-                        Label(Self.pinChipTitle(for: store.notesById[id]), systemImage: "pin")
-                            .font(.footnote).foregroundStyle(Theme.ink2).lineLimit(1).minTouchTarget()
+                        HStack(spacing: 5) {
+                            Image(systemName: "pin")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.ink2)
+                                .accessibilityHidden(true)
+                            Text(Self.pinChipTitle(for: store.notesById[id]))
+                                .font(.footnote)
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 32)
+                        .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.inner))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Theme.Radius.inner)
+                                .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                        }
+                        .minTouchTarget()
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("ai-pin-chip-" + id)
                     .contextMenu { Button("移除引用", role: .destructive) { chat.togglePin(id) } }
                 }
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 6)
         }
         .scrollIndicators(.hidden)
         .accessibilityIdentifier("ai-pin-chip-list")
@@ -222,30 +242,44 @@ struct AIChatView: View {
             && (chat.insight != nil || chat.session != nil))
         let canSend = store.api != nil && !chat.loadingSession && !reportBusy && reportReady
             && !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 6) {
             if let modelOverride {
                 let name = store.gatewayModelMeta.first { $0.id == modelOverride.model }?.label
                     ?? (modelOverride.model.isEmpty ? "网关默认" : modelOverride.model)
-                Text("本次模型：\(name) · \(effortLabel(modelOverride.effort))")
-                    .font(.footnote).tracking(0.5).foregroundStyle(Theme.ink2)
+                HStack(spacing: 5) {
+                    Image(systemName: "cpu")
+                        .font(.caption2)
+                        .accessibilityHidden(true)
+                    Text("本次模型：\(name) · \(effortLabel(modelOverride.effort))")
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Theme.ink2)
+                .padding(.horizontal, 4)
             }
-            HStack(alignment: .bottom, spacing: 6) {
+
+            HStack(alignment: .bottom, spacing: 4) {
                 Button { showPins = true } label: {
-                    Image(systemName: "at").foregroundStyle(Theme.ink2).minTouchTarget()
+                    Image(systemName: "at")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.ink2)
+                        .minTouchTarget()
                 }
                 .buttonStyle(.plain)
                 .disabled(chat.loadingSession || reportBusy || store.api == nil)
                 .accessibilityLabel("引用笔记")
                 .accessibilityIdentifier("ai-pin-picker-button")
-                TextField(store.presentedReport == nil ? "问问你的笔记" : "继续追问", text: $chat.draft, axis: .vertical)
+
+                TextField(store.presentedReport == nil ? "问问你的笔记…" : "继续追问…", text: $chat.draft, axis: .vertical)
                     .id(chat.composerResetCount)
+                    .font(.subheadline)
                     .lineLimit(1...5)
                     .foregroundStyle(Theme.ink)
                     .focused($writing)
-                    .padding(.horizontal, 12).frame(minHeight: 44)
-                    .background(Theme.paper, in: .rect(cornerRadius: 12))
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 44)
                     .disabled(reportBusy || !reportReady)
                     .accessibilityIdentifier("ai-input-field")
+
                 if chat.sending || (store.reportRoute == .live && insights.running) {
                     composerButton(symbol: "stop.fill", label: "停止", id: "ai-stop-button", enabled: true) {
                         sendFeedback += 1
@@ -260,9 +294,15 @@ struct AIChatView: View {
                     }
                 }
             }
+            .padding(.horizontal, 4)
+            .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.group))
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.group)
+                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
+            }
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
     }
 
     private func composerButton(symbol: String, label: String, id: String, enabled: Bool,
@@ -271,8 +311,11 @@ struct AIChatView: View {
         return Button(action: action) {
             Image(systemName: symbol).font(.subheadline.weight(.bold))
                 .foregroundStyle(isStop ? Theme.inverseText : .white)
-                .frame(width: 36, height: 36)
-                .background((isStop ? Theme.inverseBg : Theme.accent).opacity(enabled ? 1 : 0.35), in: Circle())
+                .frame(width: 32, height: 32)
+                .background(
+                    (isStop ? Theme.inverseBg : Theme.accent).opacity(enabled ? 1 : 0.35),
+                    in: .rect(cornerRadius: Theme.Radius.control)
+                )
                 .minTouchTarget()
         }
         .buttonStyle(.plain)
@@ -308,7 +351,9 @@ struct AIChatView: View {
                     }
                     if !chat.streamedText.isEmpty { reply(chat.streamedText, citations: chat.liveCitations) }
                     Color.clear.frame(height: 1).id("chat-bottom").accessibilityHidden(true)
-                }.padding(.horizontal, 24).padding(.vertical, 12)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
             }
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(store.reportRoute == nil ? .bottom : .top, for: .alignment)
@@ -335,8 +380,12 @@ struct AIChatView: View {
                     Button { proxy.scrollTo("chat-bottom", anchor: .bottom) } label: {
                         Image(systemName: "arrow.down").font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.ink2)
-                            .frame(width: 36, height: 36)
-                            .background(Theme.paper, in: Circle())
+                            .frame(width: 34, height: 34)
+                            .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: Theme.Radius.control)
+                                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                            }
                             .minTouchTarget()
                     }
                     .buttonStyle(.plain)
@@ -352,10 +401,14 @@ struct AIChatView: View {
         return Text(content).textSelection(.enabled)
             .font(.callout).foregroundStyle(Theme.ink).lineSpacing(3)
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Theme.paper, in: .rect(cornerRadius: 12))
+            .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.group))
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.group)
+                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
+            }
             .frame(maxWidth: 300, alignment: .trailing)
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.top, 6)
+            .padding(.top, 4)
             .contextMenu { Button("存为视角") { openLensEditor(prompt: content) } }
     }
 
@@ -403,29 +456,46 @@ struct AIChatView: View {
         return Array(insights.lenses.filter(\.builtin).prefix(5))
     }
 
+    private func lensSymbol(for lens: InsightLens) -> String {
+        let key = lens.name + " " + lens.category
+        if key.contains("周") || key.contains("复盘") || key.contains("回顾") { return "calendar" }
+        if key.contains("读") || key.contains("书") { return "book.closed" }
+        if key.contains("价值") || key.contains("方向") || key.contains("澄清") { return "safari" }
+        if key.contains("逆向") || key.contains("反") || key.contains("盲区") { return "arrow.triangle.branch" }
+        return "doc.text"
+    }
+
     private func emptyState(_ chat: AIChatStore) -> some View {
         GeometryReader { geometry in
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(chat.pins.isEmpty ? "问问你的笔记" : "围绕引用笔记提问")
-                        .font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                        .frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 14) {
                     if insights.running {
-                        Button("查看正在生成的报告") { store.resumeLiveReport() }.minTapHeight()
+                        Button("查看正在生成的报告") { store.resumeLiveReport() }
+                            .buttonStyle(.weijiSecondaryWide)
                     }
-                    if chat.pins.isEmpty {
-                        VStack(spacing: 0) {
-                            ForEach(visibleLenses) { lens in
-                                HStack(spacing: 8) {
+                    if chat.pins.isEmpty && !visibleLenses.isEmpty {
+                        WeijiInsetGroup {
+                            ForEach(Array(visibleLenses.enumerated()), id: \.element.id) { idx, lens in
+                                if idx > 0 { WeijiHairline(leadingInset: 48) }
+                                HStack(spacing: 4) {
                                     Button { run(lens) } label: {
-                                        Text(lens.name).foregroundStyle(Theme.ink)
-                                            .frame(maxWidth: .infinity, alignment: .leading).minTapHeight()
+                                        HStack(spacing: 12) {
+                                            WeijiIconSlot(lensSymbol(for: lens))
+                                            Text(lens.name)
+                                                .font(.body.weight(.medium))
+                                                .foregroundStyle(Theme.ink)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                        }
+                                        .padding(.leading, 14)
+                                        .frame(minHeight: 50)
+                                        .contentShape(Rectangle())
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(.weijiRow)
                                     .disabled(insights.running)
                                     .contextMenu {
                                         if !lens.builtin { Button("编辑视角") { openLensEditor(lens) } }
                                     }
+
                                     Menu {
                                         ForEach(Self.rangeTitles, id: \.0) { key, value in
                                             Button(value) { ranges[lens.id] = key }
@@ -433,31 +503,38 @@ struct AIChatView: View {
                                     } label: {
                                         HStack(spacing: 4) {
                                             Text(Self.rangeTitles.first { $0.0 == range(for: lens) }?.1 ?? "近 7 天")
-                                            Image(systemName: "chevron.right")
+                                            Image(systemName: "chevron.down")
                                                 .font(.caption2.weight(.medium))
                                                 .accessibilityHidden(true)
                                         }
-                                        .foregroundStyle(Theme.ink2).minTouchTarget()
+                                        .font(.subheadline)
+                                        .foregroundStyle(Theme.ink2)
+                                        .padding(.horizontal, 12)
+                                        .minTouchTarget()
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("\(lens.name)的笔记范围")
                                 }
-                                .font(.subheadline)
                             }
-                            if insights.lenses.count > visibleLenses.count || showAllLenses {
-                                Button { showAllLenses.toggle() } label: {
-                                    Text(showAllLenses ? "收起视角" : "更多视角")
-                                        .font(.footnote).foregroundStyle(Theme.ink2).minTouchTarget()
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .buttonStyle(.plain)
+                        }
+
+                        if insights.lenses.count > visibleLenses.count || showAllLenses {
+                            Button { showAllLenses.toggle() } label: {
+                                Text(showAllLenses ? "收起视角" : "更多视角")
+                                    .font(.footnote.weight(.medium))
+                                    .foregroundStyle(Theme.ink2)
+                                    .padding(.horizontal, 4)
+                                    .minTouchTarget()
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                     InlineError(message: insights.error)
                 }
                 .frame(maxWidth: 480)
-                .padding(.horizontal, 24).padding(.vertical, 16)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -477,64 +554,123 @@ private struct StepsTimelineView: View {
     var status: String?
     let openNote: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var disclosure: Bool?
+    @State private var expanded = false
     @State private var showReasoning = false
 
     var body: some View {
-        DisclosureGroup(isExpanded: Binding(get: { disclosure ?? false }, set: { disclosure = $0 })) {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(steps) { step in
-                    HStack(alignment: .top, spacing: 9) {
-                        VStack(spacing: 4) {
-                            Image(systemName: step.status == "running" ? "circle.dotted" : "checkmark.circle")
-                                .foregroundStyle(step.status == "running" ? Theme.ink : Theme.ink3)
-                            if step.id != steps.last?.id {
-                                Rectangle().fill(Theme.line).frame(width: 1)
-                            }
-                        }.frame(width: 16).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text(step.label).fontWeight(.medium).foregroundStyle(Theme.ink)
-                                Spacer(minLength: 0)
-                                if let ms = step.durationMs { Text(duration(ms)).monospacedDigit().foregroundStyle(Theme.ink3) }
-                            }
-                            if let detail = step.detail, !detail.isEmpty {
-                                Text(detail).foregroundStyle(Theme.ink2)
-                            }
-                            ForEach(step.items ?? []) { item in
-                                Button {
-                                    if let id = UUID(uuidString: item.noteId) { openNote(id.uuidString.lowercased()) }
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Label("[\(item.ref)] \(item.title)", systemImage: "arrow.up.right")
-                                            .fontWeight(.medium).foregroundStyle(Theme.active).lineLimit(1)
-                                        if !item.excerpt.isEmpty {
-                                            Text(item.excerpt).foregroundStyle(Theme.ink2).lineLimit(1)
-                                        }
-                                    }.frame(maxWidth: .infinity, alignment: .leading).minTapHeight()
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(UUID(uuidString: item.noteId) == nil)
-                            }
-                        }.padding(.bottom, 9)
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: running ? "magnifyingglass" : "doc.text.magnifyingglass")
+                        .font(.caption)
+                        .accessibilityHidden(true)
+                    Text(running ? (steps.last(where: { $0.status == "running" })?.label ?? status ?? "正在处理") : summary)
+                        .font(.footnote.weight(.medium))
+                        .contentTransition(reduceMotion ? .identity : .opacity)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                        .accessibilityHidden(true)
                 }
-                if !reasoning.isEmpty {
-                    DisclosureGroup("思考过程", isExpanded: $showReasoning) {
-                        Text(reasoning).font(.system(.caption, design: .monospaced)).foregroundStyle(Theme.ink2)
-                            .lineSpacing(2)
-                            .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 5)
-                    }
-                }
+                .foregroundStyle(Theme.ink2)
+                .minTapHeight()
             }
-            .font(.caption)
-            .padding(.top, 10)
-        } label: {
-            Text(running ? (steps.last(where: { $0.status == "running" })?.label ?? status ?? "正在处理") : summary)
-                .font(.footnote).foregroundStyle(Theme.ink2).minTapHeight()
-                .contentTransition(reduceMotion ? .identity : .opacity)
+            .buttonStyle(.plain)
+
+            if expanded {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(steps) { step in
+                        HStack(alignment: .top, spacing: 9) {
+                            VStack(spacing: 4) {
+                                Image(systemName: step.status == "running" ? "circle.dotted" : "checkmark.circle")
+                                    .foregroundStyle(step.status == "running" ? Theme.ink : Theme.ink3)
+                                if step.id != steps.last?.id {
+                                    Rectangle().fill(Theme.line).frame(width: 1)
+                                }
+                            }
+                            .frame(width: 16)
+                            .accessibilityHidden(true)
+
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text(step.label).fontWeight(.medium).foregroundStyle(Theme.ink)
+                                    Spacer(minLength: 0)
+                                    if let ms = step.durationMs {
+                                        Text(duration(ms)).monospacedDigit().foregroundStyle(Theme.ink3)
+                                    }
+                                }
+                                if let detail = step.detail, !detail.isEmpty {
+                                    Text(detail).foregroundStyle(Theme.ink2)
+                                }
+                                ForEach(step.items ?? []) { item in
+                                    Button {
+                                        if let id = UUID(uuidString: item.noteId) { openNote(id.uuidString.lowercased()) }
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Label("[\(item.ref)] \(item.title)", systemImage: "arrow.up.right")
+                                                .fontWeight(.medium)
+                                                .foregroundStyle(Theme.active)
+                                                .lineLimit(1)
+                                            if !item.excerpt.isEmpty {
+                                                Text(item.excerpt).foregroundStyle(Theme.ink2).lineLimit(1)
+                                            }
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: Theme.Radius.control)
+                                                .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                                        }
+                                        .minTapHeight()
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(UUID(uuidString: item.noteId) == nil)
+                                }
+                            }
+                            .padding(.bottom, 10)
+                        }
+                    }
+
+                    if !reasoning.isEmpty {
+                        Button {
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { showReasoning.toggle() }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text("思考过程").fontWeight(.medium)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2)
+                                    .rotationEffect(.degrees(showReasoning ? 90 : 0))
+                                    .accessibilityHidden(true)
+                            }
+                            .foregroundStyle(Theme.ink2)
+                            .minTapHeight()
+                        }
+                        .buttonStyle(.plain)
+
+                        if showReasoning {
+                            Text(reasoning)
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(Theme.ink2)
+                                .lineSpacing(2)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(10)
+                                .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.control))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: Theme.Radius.control)
+                                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                                }
+                        }
+                    }
+                }
+                .font(.caption)
+                .padding(.top, 4)
+            }
         }
-        .tint(Theme.ink2)
     }
 
     private var summary: String {
@@ -561,12 +697,16 @@ private enum ModelVendor: String, CaseIterable, Identifiable {
         case .other: "其他"
         }
     }
-
 }
 
 struct ModelChoice: Equatable {
     var model: String
     var effort: String
+}
+
+private struct EffortOption: Identifiable, Hashable {
+    let id: String
+    var title: String { effortLabel(id) }
 }
 
 struct ModelPickerSheet: View {
@@ -582,25 +722,69 @@ struct ModelPickerSheet: View {
         return store.gatewayModelMeta.first { $0.id == selected }?.selectableEfforts ?? []
     }
 
+    private var effortOptions: [EffortOption] {
+        ([""] + efforts).map(EffortOption.init(id:))
+    }
+
+    private var groupedModels: [(vendor: ModelVendor, models: [ModelMeta])] {
+        let groups = Dictionary(grouping: filtered) { ModelVendor($0.vendor) }
+        return ModelVendor.allCases.compactMap { vendor in
+            guard let models = groups[vendor], !models.isEmpty else { return nil }
+            return (vendor, models)
+        }
+    }
+
     var body: some View {
         NavigationStack {
-            List {
-                if store.options.provider == .openai {
-                    TextField("模型名称", text: $choice.model).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Button("配置 OpenAI API Key", action: openSettings).minTapHeight()
-                } else {
-                    if !efforts.isEmpty {
-                        Picker("思考深度", selection: $choice.effort) {
-                            Text("自动").tag("")
-                            ForEach(efforts, id: \.self) { effort in Text(effortLabel(effort)).tag(effort) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if store.options.provider == .openai {
+                        WeijiFieldBox("模型名称") {
+                            TextField("例如：gpt-4.1-mini", text: $choice.model)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
+                        Button("配置 OpenAI API Key", action: openSettings)
+                            .buttonStyle(.weijiSecondaryWide)
+                    } else {
+                        if !efforts.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                WeijiSectionKicker("思考深度")
+                                WeijiSegmentedControl(
+                                    options: effortOptions,
+                                    selection: EffortOption(id: choice.effort),
+                                    title: \.title,
+                                    onSelect: { choice.effort = $0.id }
+                                )
+                            }
+                        }
+
+                        if query.isEmpty {
+                            WeijiInsetGroup {
+                                modelRow("网关默认", id: "")
+                            }
+                        }
+
+                        ForEach(groupedModels, id: \.vendor) { group in
+                            VStack(alignment: .leading, spacing: 8) {
+                                WeijiSectionKicker(group.vendor.label)
+                                WeijiInsetGroup {
+                                    ForEach(Array(group.models.enumerated()), id: \.element.id) { idx, model in
+                                        if idx > 0 { WeijiHairline(leadingInset: 14) }
+                                        modelRow(model.label, id: model.id)
+                                    }
+                                }
+                            }
                         }
                     }
-                    if query.isEmpty { modelRow("网关默认", id: "") }
-                    ForEach(filtered) { model in modelRow(model.label, id: model.id) }
                 }
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 28)
+                .frame(maxWidth: 640, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
-            .listStyle(.plain)
-            .weijiSheetBackground()
+            .background(Theme.canvas)
             .searchable(text: $query, prompt: "搜索模型")
             .navigationTitle("模型与思考深度")
             .navigationBarTitleDisplayMode(.inline)
@@ -611,6 +795,7 @@ struct ModelPickerSheet: View {
                         onSelect(choice)
                         dismiss()
                     }
+                    .fontWeight(.semibold)
                 }
             }
             .tint(Theme.ink)
@@ -625,20 +810,29 @@ struct ModelPickerSheet: View {
     }
 
     private func modelRow(_ label: String, id: String) -> some View {
-        Button {
+        let selected = choice.model == id
+        return Button {
             choice.model = id
             if !efforts.contains(choice.effort) { choice.effort = "" }
         } label: {
-            HStack {
+            HStack(spacing: 12) {
                 Text(label)
-                Spacer()
-                if choice.model == id { Image(systemName: "checkmark").accessibilityHidden(true) }
+                    .font(.body.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(Theme.ink)
+                Spacer(minLength: 8)
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.active)
+                        .accessibilityHidden(true)
+                }
             }
-            .foregroundStyle(Theme.ink).minTapHeight()
+            .padding(.horizontal, 14)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(choice.model == id ? .isSelected : [])
-        .listRowBackground(Theme.canvas)
+        .buttonStyle(.weijiRow)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
