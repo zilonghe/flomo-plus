@@ -160,12 +160,20 @@ struct LoginView: View {
 struct WeijiLoginMark: View {
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "text.alignleft")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Theme.inverseText)
-                .frame(width: 56, height: 56)
-                .background(Theme.inverseBg, in: .rect(cornerRadius: 12))
-                .accessibilityHidden(true)
+            HStack(spacing: 4) {
+                Capsule()
+                    .fill(Theme.active)
+                    .frame(width: 2, height: 32)
+                VStack(alignment: .leading, spacing: 5) {
+                    RoundedRectangle(cornerRadius: 1).fill(Theme.ink).frame(width: 26, height: 2.5)
+                    RoundedRectangle(cornerRadius: 1).fill(Theme.ink.opacity(0.82)).frame(width: 23, height: 2.5)
+                    RoundedRectangle(cornerRadius: 1).fill(Theme.ink.opacity(0.50)).frame(width: 26, height: 2.5)
+                    RoundedRectangle(cornerRadius: 1).fill(Theme.ink.opacity(0.26)).frame(width: 15, height: 2.5)
+                }
+            }
+            .frame(width: 60, height: 60)
+            .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.group))
+            .accessibilityHidden(true)
             Text("微记").font(.largeTitle.bold()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
         }
     }
