@@ -210,7 +210,7 @@ html, body {
   gap: 24px;
 }
 .related-snippet {
-  font: 400 14px/22px var(--font-serif);
+  font: 400 14px/22px var(--font-body);
   color: var(--color-text);
   margin-bottom: 6px;
 }
