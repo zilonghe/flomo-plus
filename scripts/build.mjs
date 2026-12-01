@@ -13,6 +13,8 @@ const paths = {
   "/joplin.js": ["joplin.js", "text/javascript; charset=utf-8"],
   "/weread.js": ["weread.js", "text/javascript; charset=utf-8"],
   "/styles.css": ["styles.css", "text/css; charset=utf-8"],
+  "/fonts/newsreader-latin.woff2": ["fonts/newsreader-latin.woff2", "font/woff2", true],
+  "/fonts/newsreader-latin-italic.woff2": ["fonts/newsreader-latin-italic.woff2", "font/woff2", true],
   "/relay/server.mjs": ["../relay/server.mjs", "application/octet-stream"],
   "/relay/README.md": ["../relay/README.md", "text/plain; charset=utf-8"],
 };
