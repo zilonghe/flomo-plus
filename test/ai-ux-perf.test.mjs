@@ -86,20 +86,8 @@ async function fixture(t) {
   return { db, call, put, env };
 }
 
-test('Newsreader assets serve immutable WOFF2 bytes under a same-origin font policy', async t => {
+test('Pages enforce a same-origin font policy without third-party font loads', async t => {
   const { db, call } = await fixture(t);
-  const path = '/fonts/newsreader-latin.woff2';
-  const head = await call(path, { user: null, method: 'HEAD' });
-  assert.equal(head.status, 200);
-  assert.equal((await head.arrayBuffer()).byteLength, 0);
-  for (const font of [path, '/fonts/newsreader-latin-italic.woff2']) {
-    const response = await call(font, { user: null });
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get('Content-Type'), 'font/woff2');
-    assert.equal(response.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
-    assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
-    assert.equal(Buffer.from(await response.arrayBuffer()).subarray(0, 4).toString('ascii'), 'wOF2');
-  }
   const auth = createAuth(db, { origin, providers: new Map() });
   const login = new URL('/login', origin);
   for (const page of [await call('/'), await auth.handle(new Request(login), login, '127.0.0.1')]) {
@@ -1405,30 +1393,27 @@ async function paperFixture(t) {
   };
 }
 
-test('Chromium loads both Newsreader faces for editorial prose, not UI chrome',
+test('Chromium uses one unified sans-serif font stack across UI chrome and prose',
   { timeout: 30_000 }, async t => {
     const open = await paperFixture(t);
     const page = await open();
     const click = selector => page.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
     const family = selector => page.evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).fontFamily`);
 
-    assert.match(await family('.card-body'), /Newsreader/);
-    assert.doesNotMatch(await family('.top-nav'), /Newsreader/);
+    const navFamily = await family('.top-nav');
+    assert.equal(await family('.card-body'), navFamily);
+    assert.doesNotMatch(navFamily, /Newsreader|Songti|Georgia/i);
     await click('.card-open');
     await until(() => page.evaluate("document.querySelector('.detail-body').getClientRects().length > 0"), 'reader visible');
-    assert.match(await family('.detail-body'), /Newsreader/);
+    assert.equal(await family('.detail-body'), navFamily);
     await click('[data-action=reader-back]');
     await click('[data-action=open-ai-chat]');
     await until(() => page.evaluate("!!document.querySelector('[data-action=ai-select-session]')"), 'AI history loaded');
     await click('[data-action=ai-toggle-sessions]');
     await click('[data-action=ai-select-session]');
     await until(() => page.evaluate("!!document.querySelector('#ai-turns .ai-msg-assistant p')"), 'AI transcript rendered');
-    assert.match(await family('#ai-turns .ai-msg-assistant'), /Newsreader/);
-    assert.doesNotMatch(await family('.ai-msg-user'), /Newsreader/);
-    assert.ok(await page.evaluate(`document.fonts.ready.then(fonts => [...fonts].some(font =>
-      font.family.includes('Newsreader') && font.style === 'normal' && font.status === 'loaded'))`));
-    assert.ok(await page.evaluate(`document.fonts.load('italic 17px Newsreader', 'Editorial sample').then(fonts =>
-      fonts.some(font => font.style === 'italic' && font.status === 'loaded'))`));
+    assert.equal(await family('#ai-turns .ai-msg-assistant'), navFamily);
+    assert.equal(await family('.ai-msg-user'), navFamily);
   });
 
 async function measurePaper(page, targets) {
